@@ -235,7 +235,7 @@ func (ww *WorkloadWatcher) deleteExternalWorkload(obj any) {
 			return
 		}
 	}
-	ww.log.Tracef("Deleted externalworklod %s.%s", externalWorkload.Name, externalWorkload.Namespace)
+	ww.log.Tracef("Deleted externalworkload %s.%s", externalWorkload.Name, externalWorkload.Namespace)
 	go ww.submitExternalWorkloadUpdate(externalWorkload, true)
 }
 
@@ -451,6 +451,9 @@ func (ww *WorkloadWatcher) getOrNewWorkloadPublisher(service *ServiceID, hostnam
 		if err != nil {
 			return nil, err
 		}
+		if pod == nil {
+			return nil, status.Errorf(codes.NotFound, "pod not found for hostname %s in Service %s/%s", hostname, service.Namespace, service.Name)
+		}
 		ip = pod.Status.PodIP
 	} else {
 		pod, err = ww.getPodByPodIP(ip, port)
@@ -607,7 +610,7 @@ func (ww *WorkloadWatcher) getEndpointByHostname(hostname string, svcID *Service
 						}
 						return pod, nil
 					}
-					return nil, nil
+					return nil, status.Errorf(codes.NotFound, "endpoint for hostname %s in EndpointSlices of Service %s/%s does not reference a pod", hostname, svcID.Namespace, svcID.Name)
 				}
 			}
 		}
@@ -633,7 +636,7 @@ func (ww *WorkloadWatcher) getEndpointByHostname(hostname string, svcID *Service
 					}
 					return pod, nil
 				}
-				return nil, nil
+				return nil, status.Errorf(codes.NotFound, "endpoint for hostname %s in Endpoints %s/%s does not reference a pod", hostname, svcID.Namespace, svcID.Name)
 			}
 		}
 	}
