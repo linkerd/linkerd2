@@ -107,6 +107,50 @@ fn backend_service() {
 }
 
 #[test]
+fn route_conversion_error_logged_only_in_parent_namespace() {
+    let test = TestConfig::default();
+
+    // Each namespace with a Service has its own namespace index.
+    for ns in ["ns-1", "ns-2", "ns-3"] {
+        test.index.write().apply(mk_service(ns, "apex", 8080));
+    }
+
+    // An invalid timeout annotation makes the conversion fail.
+    let mut route = mk_route(
+        "ns-1",
+        "route",
+        8080,
+        "apex",
+        "apex",
+        super::BackendKind::Service,
+    );
+    route.metadata.annotations = Some(
+        [(
+            "timeout.linkerd.io/request".to_string(),
+            "bogus".to_string(),
+        )]
+        .into(),
+    );
+
+    // Only the namespace index of the Service parent converts the route.
+    let warnings = conversion_warnings(|| test.index.write().apply(route.clone()));
+    assert_eq!(warnings, 1);
+
+    // No namespace index converts a route whose only parent is a Gateway.
+    route.spec.parent_refs = Some(vec![gateway::HttpRouteParentRefs {
+        group: Some("gateway.networking.k8s.io".to_string()),
+        kind: Some("Gateway".to_string()),
+        namespace: None,
+        name: "gateway".to_string(),
+        section_name: None,
+        port: None,
+    }]);
+    route.status = None;
+    let warnings = conversion_warnings(|| test.index.write().apply(route));
+    assert_eq!(warnings, 0);
+}
+
+#[test]
 fn backend_egress_network() {
     tracing_subscriber::fmt()
         .with_max_level(Level::TRACE)
@@ -249,4 +293,30 @@ fn mk_route(
             }],
         }),
     }
+}
+
+/// Counts the "Failed to convert route" warnings that `f` logs.
+fn conversion_warnings(f: impl FnOnce()) -> usize {
+    #[derive(Clone, Default)]
+    struct Logs(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Logs {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let logs = Logs::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    tracing::subscriber::with_default(subscriber, f);
+    let logs = logs.0.lock().unwrap();
+    String::from_utf8_lossy(&logs)
+        .matches("Failed to convert route")
+        .count()
 }
