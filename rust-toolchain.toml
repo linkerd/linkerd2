@@ -1,3 +1,2 @@
 [toolchain]
 channel = "1.90.0"
-components = ["rust-analyzer"]
