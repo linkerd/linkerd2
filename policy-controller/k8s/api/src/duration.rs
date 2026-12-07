@@ -7,17 +7,25 @@ pub struct K8sDuration {
     is_negative: bool,
 }
 
+/// Failure to parse a Go-format duration string into a [`K8sDuration`].
 #[derive(Debug, thiserror::Error, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ParseError {
+    /// A segment's unit suffix is not one of `ns`, `us`, `µs`, `μs`, `ms`, `s`, `m` or `h`.
     #[error("invalid unit: {}", EXPECTED_UNITS)]
     InvalidUnit,
 
+    /// A segment has a number with no unit suffix, and the input is not a bare `0`.
     #[error("missing a unit: {}", EXPECTED_UNITS)]
     NoUnit,
 
+    /// The text before a unit suffix is not a valid floating-point number.
     #[error("invalid floating-point number: {}", .0)]
     NotANumber(#[from] std::num::ParseFloatError),
+
+    /// A segment or the sum of segments is not a valid non-negative `Duration`.
+    #[error("invalid duration value")]
+    InvalidValue,
 }
 
 const EXPECTED_UNITS: &str = "expected one of 'ns', 'us', '\u{00b5}s', 'ms', 's', 'm', or 'h'";
@@ -85,7 +93,8 @@ impl FromStr for K8sDuration {
                 "h" => MINUTE * 60,
                 _ => return Err(ParseError::InvalidUnit),
             };
-            Ok(base.mul_f64(val))
+            Duration::try_from_secs_f64(base.as_secs_f64() * val)
+                .map_err(|_| ParseError::InvalidValue)
         }
 
         // Go durations are signed. Rust durations aren't. So we need to ignore
@@ -107,7 +116,9 @@ impl FromStr for K8sDuration {
                     s = "";
                     rest
                 };
-                total += duration_from_units(val, unit)?;
+                total = total
+                    .checked_add(duration_from_units(val, unit)?)
+                    .ok_or(ParseError::InvalidValue)?;
             } else if s == "0" {
                 return Ok(K8sDuration {
                     duration: Duration::from_secs(0),
