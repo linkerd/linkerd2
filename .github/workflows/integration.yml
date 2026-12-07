@@ -106,7 +106,7 @@ jobs:
         run: |
           mkdir -p /home/runner/archives
           docker save '${{ steps.build.outputs.image }}' >'/home/runner/archives/${{ matrix.component }}.tar'
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: image-archives-${{ matrix.component }}
           path: /home/runner/archives
@@ -128,7 +128,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: image-archives-*
           path: image-archives
@@ -157,8 +157,10 @@ jobs:
       matrix:
         # Test the latest Kubernetes version with the latest Gateway API
         # version, as well as the vendored Gateway API CRDs.
+        # Full k3s image tags are used, rather than release channels, so that
+        # cluster creation doesn't depend on update.k3s.io being reachable.
         k8s:
-          - v1.36
+          - v1.37.1-k3s1
         # 'tls-route' is the TLSRoute API version the bundle serves, and that
         # the policy controller therefore negotiates, or 'none' when the bundle
         # ships no TLSRoute CRD at all. TLSRoute only graduated to 'v1', and to
@@ -168,16 +170,16 @@ jobs:
           - version: linkerd
             channel: experimental
             tls-route: v1alpha2
-          - version: v1.5.1
+          - version: v1.6.3
             channel: experimental
             tls-route: v1
-          - version: v1.5.1
+          - version: v1.6.3
             channel: standard
             tls-route: v1
         # Also test the Minimum Supported Kubernetes Version with the Minimum
         # Supported Gateway API version.
         include:
-          - k8s: v1.31
+          - k8s: v1.31.14-k3s1
             gateway-api:
               version: v1.2.1
               channel: standard
@@ -192,7 +194,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: olix0r/cargo-action-fmt/setup@9269f3aa1ff01775d95efc97037e2cbdb41d9684
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: image-archives-*
           path: image-archives
@@ -222,7 +224,14 @@ jobs:
       - run: docker load <image-archives/controller.tar
       - run: docker load <image-archives/proxy.tar
       - run: docker image ls
-      - run: just linkerd-tag='${{ needs.meta.outputs.tag }}' linkerd-exec="${{ runner.temp }}/linkerd" linkerd-install
+      - name: Install Linkerd
+        # Install Linkerd and check readiness.
+        run: just linkerd-tag='${{ needs.meta.outputs.tag }}' linkerd-exec="${{ runner.temp }}/linkerd" linkerd-install
+      - name: Wait for policy validator ready
+        # Check readiness by blocking until the policy validator webhook denies an invalid
+        # AuthorizationPolicy. Pod readiness alone does not prove the apiserver can reach the
+        # webhook, and with failurePolicy=Ignore an unreachable webhook admits invalid resources.
+        run: just policy-validator-ready
       - name: Load images
         run: |
           # Image loading is flakey in CI, so retry!
@@ -265,7 +274,7 @@ jobs:
         run: |
           mkdir -p /home/runner/archives
           docker save '${{ steps.build.outputs.image }}' >'/home/runner/archives/${{ matrix.component }}.tar'
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: image-archives-${{ matrix.component }}
           path: /home/runner/archives
@@ -293,7 +302,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: image-archives-*
           path: image-archives
@@ -321,7 +330,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: image-archives-*
           path: image-archives
@@ -348,11 +357,15 @@ jobs:
       fail-fast: false
       matrix:
         cases:
-        - {k8s: "v1.31", manage-controllers: false, install-gwapi: true}
+          # Full k3s image tags are used, rather than release channels, so that
+          # cluster creation doesn't depend on update.k3s.io being reachable.
+        - {k8s: "v1.31.14-k3s1", manage-controllers: false, install-gwapi: true, gwapi: v1.5.1}
         # for v1.34 onwards, gwapi gets installed by Traefik on the target cluster
-        - {k8s: "v1.36", manage-controllers: false, install-gwapi: false}
-        - {k8s: "v1.36", manage-controllers: true, install-gwapi: false}
+        - {k8s: "v1.37.1-k3s1", manage-controllers: false, install-gwapi: true, gwapi: v1.6.3}
+        - {k8s: "v1.37.1-k3s1", manage-controllers: true,  install-gwapi: true, gwapi: v1.6.3}
     name: "test-multicluster(${{ matrix.cases.k8s }}, ${{ matrix.cases.manage-controllers && 'managed-controllers' || 'unmanaged-controllers' }})"
+    env:
+      GWAPI_VERSION: ${{ matrix.cases.gwapi }}
     steps:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
         env:
@@ -361,7 +374,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: image-archives-*
           path: image-archives
