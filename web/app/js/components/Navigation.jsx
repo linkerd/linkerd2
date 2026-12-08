@@ -8,14 +8,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import Hidden from '@material-ui/core/Hidden';
 import IconButton from '@material-ui/core/IconButton';
 import LibraryBooksIcon from '@material-ui/icons/LibraryBooks';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ListItemIcon from '@material-ui/core/ListItemIcon';
 import ListItemText from '@material-ui/core/ListItemText';
 import MenuItem from '@material-ui/core/MenuItem';
 import MenuList from '@material-ui/core/MenuList';
 import PropTypes from 'prop-types';
 import React from 'react';
-import ReactRouterPropTypes from 'react-router-prop-types';
 import TextField from '@material-ui/core/TextField';
 import Toolbar from '@material-ui/core/Toolbar';
 import { Trans } from '@lingui/macro';
@@ -690,8 +689,18 @@ NavigationBase.propTypes = {
     PropTypes.object,
   ]).isRequired,
   isPageVisible: PropTypes.bool.isRequired,
-  history: ReactRouterPropTypes.history.isRequired,
-  location: ReactRouterPropTypes.location.isRequired,
+  history: PropTypes.shape({
+    push: PropTypes.func.isRequired,
+    location: PropTypes.shape({
+      pathname: PropTypes.string.isRequired,
+    }).isRequired,
+  }).isRequired,
+  location: PropTypes.shape({
+    pathname: PropTypes.string.isRequired,
+  }).isRequired,
+  match: PropTypes.shape({
+    params: PropTypes.shape({}),
+  }).isRequired,
   pathPrefix: PropTypes.string.isRequired,
   releaseVersion: PropTypes.string.isRequired,
   selectedNamespace: PropTypes.string.isRequired,
@@ -700,4 +709,23 @@ NavigationBase.propTypes = {
   uuid: PropTypes.string.isRequired,
 };
 
-export default withPageVisibility(withContext(withStyles(styles, { withTheme: true })(NavigationBase)));
+// react-router v6 no longer injects route props into class components, so this
+// hook-based wrapper supplies the same history/location/match props that
+// NavigationBase and the components it renders used to receive from <Route>.
+function NavigationWithRouter(props) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = useParams();
+  const history = { push: navigate, location };
+  const match = { params, url: location.pathname, path: location.pathname };
+
+  return (
+    <NavigationBase
+      {...props}
+      history={history}
+      location={location}
+      match={match} />
+  );
+}
+
+export default withPageVisibility(withContext(withStyles(styles, { withTheme: true })(NavigationWithRouter)));
