@@ -16,7 +16,7 @@ import (
 )
 
 // FederatedServiceWatcher watches federated services for the local discovery
-// and remote discovery annotations and subscribes to the approprite local and
+// and remote discovery annotations and subscribes to the appropriate local and
 // remote services.
 type federatedServiceWatcher struct {
 	services       map[watcher.ServiceID]*federatedService
@@ -38,7 +38,7 @@ type remoteDiscoveryID struct {
 
 // FederatedService represents a federated service and it may have a local
 // discovery target and remote discovery targets. This struct holds a list of
-// subsribers that are subscribed to the federated service.
+// subscribers that are subscribed to the federated service.
 type federatedService struct {
 	namespace string
 
@@ -412,7 +412,10 @@ func (fs *federatedService) remoteDiscoveryUnsubscribe(
 		return
 	}
 
-	translator := subscriber.remoteTranslators[id]
+	translator, found := subscriber.remoteTranslators[id]
+	if !found {
+		return
+	}
 	fs.log.Debugf("Unsubscribing from remote discovery service %s in cluster %s", id.service, id.cluster)
 	filterKey := watcher.FilterKey{
 		Hostname:                subscriber.instanceID,
@@ -472,7 +475,7 @@ func (fs *federatedService) localDiscoveryUnsubscribe(
 ) {
 	translator, found := subscriber.localTranslators[localDiscovery]
 	if found {
-		fs.log.Debugf("Unsubscribing to local discovery service %s", localDiscovery)
+		fs.log.Debugf("Unsubscribing from local discovery service %s", localDiscovery)
 		filterKey := watcher.FilterKey{
 			Hostname:                subscriber.instanceID,
 			NodeName:                subscriber.nodeName,
@@ -491,22 +494,25 @@ func remoteDiscoveryIDs(service *corev1.Service, log *logging.Entry) []remoteDis
 	}
 
 	remotes := strings.Split(remoteDiscovery, ",")
-	ids := make([]remoteDiscoveryID, 0)
+	ids := make([]remoteDiscoveryID, 0, len(remotes))
 	for _, remote := range remotes {
 		parts := strings.Split(remote, "@")
 		if len(parts) != 2 {
 			log.Errorf("Invalid remote discovery service '%s'", remote)
 			continue
 		}
-		remoteSvc := parts[0]
-		cluster := parts[1]
-		ids = append(ids, remoteDiscoveryID{
-			cluster: cluster,
+		id := remoteDiscoveryID{
+			cluster: parts[1],
 			service: watcher.ServiceID{
 				Namespace: service.Namespace,
-				Name:      remoteSvc,
+				Name:      parts[0],
 			},
-		})
+		}
+		// Each target is subscribed once, so skip repeated entries.
+		if slices.Contains(ids, id) {
+			continue
+		}
+		ids = append(ids, id)
 	}
 	return ids
 }
