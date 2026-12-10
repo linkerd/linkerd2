@@ -22,7 +22,7 @@ args:
 - {{.Values.proxy.gid | quote}}
 {{- end }}
 - --inbound-ports-to-ignore
-- "{{.Values.proxy.ports.control}},{{.Values.proxy.ports.admin}}{{ternary (printf ",%s" (.Values.proxyInit.ignoreInboundPorts | toString)) "" (not (empty .Values.proxyInit.ignoreInboundPorts)) }}"
+- {{ printf "%v,%v%s" .Values.proxy.ports.control .Values.proxy.ports.admin (ternary (printf ",%s" (.Values.proxyInit.ignoreInboundPorts | toString)) "" (not (empty .Values.proxyInit.ignoreInboundPorts))) | quote }}
 {{- if .Values.proxyInit.ignoreOutboundPorts }}
 - --outbound-ports-to-ignore
 - {{.Values.proxyInit.ignoreOutboundPorts | quote}}
@@ -46,9 +46,9 @@ args:
 - --subnets-to-ignore
 - {{ .Values.proxyInit.skipSubnets | quote }}
 {{- end }}
-image: {{.Values.proxy.image.name}}:{{.Values.proxy.image.version | default .Values.linkerdVersion}}
+image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion) | quote }}
 command: ["/usr/lib/linkerd/linkerd2-proxy-init"]
-imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy}}
+imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 name: linkerd-init
 {{ include "partials.resources" .Values.proxy.resources }}
 securityContext:

@@ -1,6 +1,6 @@
 {{- define "partials.debug" -}}
-image: {{.Values.debugContainer.image.name}}:{{.Values.debugContainer.image.version | default .Values.linkerdVersion}}
-imagePullPolicy: {{.Values.debugContainer.image.pullPolicy | default .Values.imagePullPolicy}}
+image: {{ printf "%s:%s" .Values.debugContainer.image.name (.Values.debugContainer.image.version | default .Values.linkerdVersion) | quote }}
+imagePullPolicy: {{.Values.debugContainer.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 name: linkerd-debug
 terminationMessagePolicy: FallbackToLogsOnError
 # some environments require probes, so we provide some infallible ones
