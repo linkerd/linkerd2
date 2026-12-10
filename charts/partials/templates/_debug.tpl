@@ -1,5 +1,5 @@
 {{- define "partials.debug" -}}
-image: {{ printf "%s:%s" .Values.debugContainer.image.name (.Values.debugContainer.image.version | default .Values.linkerdVersion) | quote }}
+image: {{ printf "%s:%s" .Values.debugContainer.image.name (.Values.debugContainer.image.version | default .Values.linkerdVersion | toString) | quote }}
 imagePullPolicy: {{.Values.debugContainer.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 name: linkerd-debug
 terminationMessagePolicy: FallbackToLogsOnError

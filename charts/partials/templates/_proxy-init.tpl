@@ -46,7 +46,7 @@ args:
 - --subnets-to-ignore
 - {{ .Values.proxyInit.skipSubnets | quote }}
 {{- end }}
-image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion) | quote }}
+image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion | toString) | quote }}
 command: ["/usr/lib/linkerd/linkerd2-proxy-init"]
 imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 name: linkerd-init

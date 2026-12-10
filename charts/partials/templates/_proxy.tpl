@@ -170,7 +170,7 @@ env:
 - name: LINKERD2_PROXY_TRACE_EXTRA_ATTRIBUTES
   {{- $traceAttrs := list }}
   {{- range $k, $v := .Values.proxy.tracing.labels }}
-  {{- $traceAttrs = append $traceAttrs (printf "%s=%s\n" $k $v) }}
+  {{- $traceAttrs = append $traceAttrs (printf "%s=%s\n" $k ($v | toString)) }}
   {{- end }}
   value: {{ join "" $traceAttrs | quote }}
 {{ end -}}
@@ -247,7 +247,7 @@ be used in other contexts.
 {{ if .Values.proxy.experimentalEnv -}}
 {{ toYaml .Values.proxy.experimentalEnv }}
 {{ end -}}
-image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion) | quote }}
+image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion | toString) | quote }}
 imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 livenessProbe:
   httpGet:
