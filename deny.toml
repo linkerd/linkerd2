@@ -10,6 +10,10 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 ignore = [
     # unsafe-libyaml is unmaintained, but pulled in via kube and gateway-api (serde_yaml)
     "RUSTSEC-2024-0449",
+    # kube-client openssl-tls trusts OpenSSL's default CA store. We only enable
+    # rustls-tls (hyper-openssl is not in the graph). Remove once kubert/gateway-api
+    # allow kube >=4.2.1 or >=5.2.0.
+    "RUSTSEC-2026-0600",
 ]
 
 [licenses]
