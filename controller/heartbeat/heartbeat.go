@@ -182,12 +182,15 @@ func getLabelSet(container containerMeta, containerKey model.LabelName) model.La
 func promQuery(promAPI promv1.API, query string, precision int) (string, error) {
 	log.Debugf("Prometheus query: %s", query)
 
-	res, warn, err := promAPI.Query(context.Background(), query, time.Time{})
+	res, warn, info, err := promAPI.Query(context.Background(), query, time.Time{})
 	if err != nil {
 		return "", err
 	}
 	if warn != nil {
 		log.Warnf("%v", warn)
+	}
+	if info != nil {
+		log.Infof("%v", info)
 	}
 
 	if result, ok := res.(model.Vector); ok {

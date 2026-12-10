@@ -60,12 +60,15 @@ func (s *grpcServer) queryProm(ctx context.Context, query string) (model.Vector,
 	}
 
 	// single data point (aka summary) query
-	res, warn, err := s.prometheusAPI.Query(ctx, query, time.Time{})
+	res, warn, info, err := s.prometheusAPI.Query(ctx, query, time.Time{})
 	if err != nil {
 		return nil, fmt.Errorf("Query failed: %q: %w", query, err)
 	}
 	if warn != nil {
 		log.Warnf("%v", warn)
+	}
+	if info != nil {
+		log.Infof("%v", info)
 	}
 	log.Debugf("Query response:\n\t%+v", res)
 
