@@ -1,6 +1,6 @@
 {{- define "partials.network-validator" -}}
 name: linkerd-network-validator
-image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion) | quote }}
+image: {{ printf "%s:%s" .Values.proxy.image.name (.Values.proxy.image.version | default .Values.linkerdVersion | toString) | quote }}
 imagePullPolicy: {{.Values.proxy.image.pullPolicy | default .Values.imagePullPolicy | quote}}
 {{ include "partials.resources" .Values.proxy.resources }}
 {{- if ne .Values.networkValidator.enableSecurityContext false }}
