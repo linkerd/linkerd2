@@ -73,6 +73,8 @@ skip-tree = [
     # rand v0.10 is still making its way through the ecosystem. it uses a
     # newer version of `cpufeatures` as well.
     { name = "rand", version = "0.9" },
+    # kubert 0.28 uses tower-http 0.7, but kube-client 3.x is still on 0.6
+    { name = "tower-http", version = "0.6" },
     { name = "cpufeatures", version = "0.2" },
 ]
 
