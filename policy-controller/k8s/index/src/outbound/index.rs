@@ -848,6 +848,8 @@ impl Namespace {
             Ok(route) => route,
             Err(error) => {
                 tracing::warn!(%error, "Failed to convert route");
+                // Stop serving any previous version of the route.
+                self.delete_http_route(&route.gknn());
                 return;
             }
         };
@@ -946,6 +948,11 @@ impl Namespace {
             Ok(route) => route,
             Err(error) => {
                 tracing::warn!(%error, "Failed to convert route");
+                // Stop serving any previous version of the route.
+                let gknn = route
+                    .gkn()
+                    .namespaced(route.namespace().expect("Route must have namespace"));
+                self.delete_grpc_route(&gknn);
                 return;
             }
         };
@@ -1043,6 +1050,11 @@ impl Namespace {
                 Ok(route) => route,
                 Err(error) => {
                     tracing::warn!(%error, "Failed to convert route");
+                    // Stop serving any previous version of the route.
+                    let gknn = route
+                        .gkn()
+                        .namespaced(route.namespace().expect("Route must have namespace"));
+                    self.delete_tls_route(&gknn);
                     return;
                 }
             };
@@ -1142,6 +1154,11 @@ impl Namespace {
                 Ok(route) => route,
                 Err(error) => {
                     tracing::warn!(%error, "Failed to convert route");
+                    // Stop serving any previous version of the route.
+                    let gknn = route
+                        .gkn()
+                        .namespaced(route.namespace().expect("Route must have namespace"));
+                    self.delete_tcp_route(&gknn);
                     return;
                 }
             };
