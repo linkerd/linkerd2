@@ -234,6 +234,10 @@ proxy:
   # ready
   await: true
   requireIdentityOnInboundPorts: ""
+  # -- Inbound ports on which the proxy sends a PROXY protocol v2 header to the
+  # application. These ports must also be opaque. This applies to all proxies,
+  # including the control plane
+  proxyProtocolV2InboundPorts: ""
   # -- Default set of opaque ports
   # - SMTP (25,587) server-first
   # - MYSQL (3306) server-first

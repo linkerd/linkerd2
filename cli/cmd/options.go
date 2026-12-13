@@ -455,6 +455,12 @@ func makeInjectFlags(defaults *l5dcharts.Values) ([]flag.Flag, *pflag.FlagSet) {
 				return nil
 			}),
 
+		flag.NewStringSliceFlag(injectFlags, "proxy-protocol-v2-inbound-ports", strings.Split(defaults.Proxy.ProxyProtocolV2InboundPorts, ","),
+			"Inbound ports on which the proxy sends a PROXY protocol v2 header to the application. These ports must also be opaque", func(values *l5dcharts.Values, value []string) error {
+				values.Proxy.ProxyProtocolV2InboundPorts = strings.Join(value, ",")
+				return nil
+			}),
+
 		flag.NewBoolFlag(injectFlags, "ingress", defaults.Proxy.IsIngress, "Enable ingress mode in the linkerd proxy",
 			func(values *l5dcharts.Values, value bool) error {
 				values.Proxy.IsIngress = value

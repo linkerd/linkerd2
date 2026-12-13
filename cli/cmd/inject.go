@@ -449,6 +449,10 @@ func getOverrideAnnotations(values *linkerd2.Values, base *linkerd2.Values) map[
 		overrideAnnotations[k8s.ProxyRequireIdentityOnInboundPortsAnnotation] = proxy.RequireIdentityOnInboundPorts
 	}
 
+	if proxy.ProxyProtocolV2InboundPorts != baseProxy.ProxyProtocolV2InboundPorts {
+		overrideAnnotations[k8s.ProxyProtocolV2InboundPortsAnnotation] = proxy.ProxyProtocolV2InboundPorts
+	}
+
 	if proxy.EnableExternalProfiles != baseProxy.EnableExternalProfiles {
 		overrideAnnotations[k8s.ProxyEnableExternalProfilesAnnotation] = strconv.FormatBool(proxy.EnableExternalProfiles)
 	}

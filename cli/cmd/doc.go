@@ -157,6 +157,10 @@ func generateAnnotationsDocs() []annotationDoc {
 			Description: "Outbound ports that should skip the proxy. Comma-separated list of values, where each value can be a port number or a range `a-b`.",
 		},
 		{
+			Name:        k8s.ProxyProtocolV2InboundPortsAnnotation,
+			Description: "Inbound ports on which the proxy sends a PROXY protocol v2 header to the application. These ports must also be opaque",
+		},
+		{
 			Name:        k8s.ProxyInboundPortAnnotation,
 			Description: "Proxy port to use for inbound traffic",
 		},
