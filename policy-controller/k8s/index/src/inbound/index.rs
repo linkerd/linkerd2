@@ -331,24 +331,29 @@ impl Index {
             updates_by_ns.entry(ns).or_default().removed = removed;
         }
 
-        for (namespace, Ns { added, removed }) in updates_by_ns.into_iter() {
+        for (namespace, Ns { mut added, removed }) in updates_by_ns.into_iter() {
+            // Removals take precedence if an interrupted relist
+            // repeats a deleted resource.
+            added.retain(|(name, _)| !removed.contains(name));
             if added.is_empty() {
-                // If there are no live resources in the namespace, we do not
-                // want to create a default namespace instance, we just want to
-                // clear out all resources for the namespace (and then drop the
-                // whole namespace, if necessary).
+                // Failed conversions may still be live, and the
+                // other HTTPRoute API group shares this map. Only remove
+                // explicitly deleted keys.
                 self.ns_with_reindex(namespace, |ns| {
-                    ns.policy.http_routes.clear();
-                    true
+                    let mut changed = false;
+                    for gkn in removed {
+                        changed |= ns.policy.http_routes.remove(&gkn).is_some();
+                    }
+                    changed
                 });
             } else {
                 // Otherwise, we take greater care to reindex only when the
                 // state actually changed. The vast majority of resets will see
                 // no actual data change.
                 self.ns_or_default_with_reindex(namespace, |ns| {
-                    let mut changed = !removed.is_empty();
+                    let mut changed = false;
                     for gkn in removed.into_iter() {
-                        ns.policy.http_routes.remove(&gkn);
+                        changed |= ns.policy.http_routes.remove(&gkn).is_some();
                     }
                     for (gkn, route_binding) in added.into_iter() {
                         changed = ns.policy.update_http_route(gkn, route_binding) || changed;
@@ -416,24 +421,26 @@ impl Index {
             updates_by_ns.entry(ns).or_default().removed = removed;
         }
 
-        for (namespace, Ns { added, removed }) in updates_by_ns.into_iter() {
+        for (namespace, Ns { mut added, removed }) in updates_by_ns.into_iter() {
+            // Removals take precedence if an interrupted relist
+            // repeats a deleted resource.
+            added.retain(|(name, _)| !removed.contains(name));
             if added.is_empty() {
-                // If there are no live resources in the namespace, we do not
-                // want to create a default namespace instance, we just want to
-                // clear out all resources for the namespace (and then drop the
-                // whole namespace, if necessary).
                 self.ns_with_reindex(namespace, |ns| {
-                    ns.policy.grpc_routes.clear();
-                    true
+                    let mut changed = false;
+                    for gkn in removed {
+                        changed |= ns.policy.grpc_routes.remove(&gkn).is_some();
+                    }
+                    changed
                 });
             } else {
                 // Otherwise, we take greater care to reindex only when the
                 // state actually changed. The vast majority of resets will see
                 // no actual data change.
                 self.ns_or_default_with_reindex(namespace, |ns| {
-                    let mut changed = !removed.is_empty();
+                    let mut changed = false;
                     for gkn in removed.into_iter() {
-                        ns.policy.grpc_routes.remove(&gkn);
+                        changed |= ns.policy.grpc_routes.remove(&gkn).is_some();
                     }
                     for (gkn, route_binding) in added.into_iter() {
                         changed = ns.policy.update_grpc_route(gkn, route_binding) || changed;
@@ -586,24 +593,26 @@ impl kubert::index::IndexNamespacedResource<k8s::policy::Server> for Index {
             updates_by_ns.entry(ns).or_default().removed = names;
         }
 
-        for (namespace, Ns { added, removed }) in updates_by_ns.into_iter() {
+        for (namespace, Ns { mut added, removed }) in updates_by_ns.into_iter() {
+            // Removals take precedence if an interrupted relist
+            // repeats a deleted resource.
+            added.retain(|(name, _)| !removed.contains(name));
             if added.is_empty() {
-                // If there are no live resources in the namespace, we do not
-                // want to create a default namespace instance, we just want to
-                // clear out all resources for the namespace (and then drop the
-                // whole namespace, if necessary).
                 self.ns_with_reindex(namespace, |ns| {
-                    ns.policy.servers.clear();
-                    true
+                    let mut changed = false;
+                    for name in removed {
+                        changed |= ns.policy.servers.remove(&name).is_some();
+                    }
+                    changed
                 });
             } else {
                 // Otherwise, we take greater care to reindex only when the
                 // state actually changed. The vast majority of resets will see
                 // no actual data change.
                 self.ns_or_default_with_reindex(namespace, |ns| {
-                    let mut changed = !removed.is_empty();
+                    let mut changed = false;
                     for name in removed.into_iter() {
-                        ns.policy.servers.remove(&name);
+                        changed |= ns.policy.servers.remove(&name).is_some();
                     }
                     for (name, server) in added.into_iter() {
                         changed = ns.policy.update_server(name, server) || changed;
@@ -996,24 +1005,26 @@ impl kubert::index::IndexNamespacedResource<k8s::policy::HttpLocalRateLimitPolic
             updates_by_ns.entry(ns).or_default().removed = names;
         }
 
-        for (namespace, Ns { added, removed }) in updates_by_ns.into_iter() {
+        for (namespace, Ns { mut added, removed }) in updates_by_ns.into_iter() {
+            // Removals take precedence if an interrupted relist
+            // repeats a deleted resource.
+            added.retain(|(name, _)| !removed.contains(name));
             if added.is_empty() {
-                // If there are no live resources in the namespace, we do not
-                // want to create a default namespace instance, we just want to
-                // clear out all resources for the namespace (and then drop the
-                // whole namespace, if necessary).
                 self.ns_with_reindex(namespace, |ns| {
-                    ns.policy.ratelimit_policies.clear();
-                    true
+                    let mut changed = false;
+                    for name in removed {
+                        changed |= ns.policy.ratelimit_policies.remove(&name).is_some();
+                    }
+                    changed
                 });
             } else {
                 // Otherwise, we take greater care to reindex only when the
                 // state actually changed. The vast majority of resets will see
                 // no actual data change.
                 self.ns_or_default_with_reindex(namespace, |ns| {
-                    let mut changed = !removed.is_empty();
+                    let mut changed = false;
                     for name in removed.into_iter() {
-                        ns.policy.ratelimit_policies.remove(&name);
+                        changed |= ns.policy.ratelimit_policies.remove(&name).is_some();
                     }
                     for (name, spec) in added.into_iter() {
                         changed = ns.policy.update_ratelimit_policy(name, spec) || changed;
@@ -1677,7 +1688,9 @@ impl PolicyIndex {
         self.servers.is_empty()
             && self.server_authorizations.is_empty()
             && self.authorization_policies.is_empty()
+            && self.ratelimit_policies.is_empty()
             && self.http_routes.is_empty()
+            && self.grpc_routes.is_empty()
     }
 
     fn update_server(&mut self, name: String, server: server::Server) -> bool {

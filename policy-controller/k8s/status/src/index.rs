@@ -1318,33 +1318,40 @@ impl Index {
         patches
     }
 
-    #[tracing::instrument(level = "debug", skip(self, net))]
-    fn index_egress_network(&mut self, id: ResourceId, net: EgressNetworkRef) {
-        tracing::trace!(?net);
-        // Insert into the index; if the network is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_egress_net(id, &net) {
-            return;
+    fn reset_resources<R: k8s::ResourceExt>(
+        &mut self,
+        resources: Vec<R>,
+        removed: kubert::index::NamespacedRemoved,
+        index: fn(&mut Self, R) -> bool,
+        remove: fn(&mut Self, String, String) -> bool,
+    ) {
+        let mut changed = false;
+        for resource in resources {
+            if !removed.is_empty() {
+                if let Some(ns) = resource.namespace() {
+                    if removed
+                        .get(&ns)
+                        .is_some_and(|names| names.contains(&resource.name_unchecked()))
+                    {
+                        continue;
+                    }
+                }
+            }
+            changed |= index(self, resource);
         }
-
-        self.reconcile_if_leader();
-    }
-
-    #[tracing::instrument(level = "debug", skip(self, ratelimit))]
-    fn index_ratelimit(&mut self, id: ResourceId, ratelimit: HttpLocalRateLimitPolicyRef) {
-        tracing::trace!(?ratelimit);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_ratelimit(id.clone(), &ratelimit) {
-            return;
+        for (namespace, names) in removed {
+            for name in names {
+                changed |= remove(self, namespace.clone(), name);
+            }
         }
-
-        self.reconcile_if_leader();
+        if changed {
+            self.reconcile_if_leader();
+        }
     }
 }
 
-impl kubert::index::IndexNamespacedResource<policy::HttpRoute> for Index {
-    fn apply(&mut self, resource: policy::HttpRoute) {
+impl Index {
+    fn index_policy_http_route(&mut self, resource: policy::HttpRoute) -> bool {
         let namespace = resource
             .namespace()
             .expect("HTTPRoute must have a namespace");
@@ -1388,16 +1395,10 @@ impl kubert::index::IndexNamespacedResource<policy::HttpRoute> for Index {
             statuses: vec![gateway::HttpRouteStatus { parents: statuses }],
         };
         tracing::trace!(?route);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_http_route(id.clone(), &route) {
-            return;
-        }
-
-        self.reconcile_if_leader();
+        self.update_http_route(id, &route)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_policy_http_route(&mut self, namespace: String, name: String) -> bool {
         let id = NamespaceGroupKindName {
             namespace,
             gkn: GroupKindName {
@@ -1406,15 +1407,37 @@ impl kubert::index::IndexNamespacedResource<policy::HttpRoute> for Index {
                 name: name.into(),
             },
         };
-        self.http_route_refs.remove(&id);
+        self.http_route_refs.remove(&id).is_some()
     }
-
-    // Since apply only reindexes a single HTTPRoute at a time, there's no need
-    // to handle resets specially.
 }
 
-impl kubert::index::IndexNamespacedResource<gateway::HTTPRoute> for Index {
-    fn apply(&mut self, resource: gateway::HTTPRoute) {
+impl kubert::index::IndexNamespacedResource<policy::HttpRoute> for Index {
+    fn apply(&mut self, resource: policy::HttpRoute) {
+        if self.index_policy_http_route(resource) {
+            self.reconcile_if_leader();
+        }
+    }
+
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_policy_http_route(namespace, name);
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<policy::HttpRoute>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_policy_http_route,
+            Self::remove_policy_http_route,
+        );
+    }
+}
+
+impl Index {
+    fn index_http_route(&mut self, resource: gateway::HTTPRoute) -> bool {
         let namespace = resource
             .namespace()
             .expect("HTTPRoute must have a namespace");
@@ -1458,16 +1481,10 @@ impl kubert::index::IndexNamespacedResource<gateway::HTTPRoute> for Index {
             statuses: vec![gateway::HttpRouteStatus { parents: statuses }],
         };
         tracing::trace!(?route);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_http_route(id.clone(), &route) {
-            return;
-        }
-
-        self.reconcile_if_leader();
+        self.update_http_route(id, &route)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_http_route(&mut self, namespace: String, name: String) -> bool {
         let id = NamespaceGroupKindName {
             namespace,
             gkn: GroupKindName {
@@ -1476,15 +1493,37 @@ impl kubert::index::IndexNamespacedResource<gateway::HTTPRoute> for Index {
                 name: name.into(),
             },
         };
-        self.http_route_refs.remove(&id);
+        self.http_route_refs.remove(&id).is_some()
     }
-
-    // Since apply only reindexes a single HTTPRoute at a time, there's no need
-    // to handle resets specially.
 }
 
-impl kubert::index::IndexNamespacedResource<gateway::GRPCRoute> for Index {
-    fn apply(&mut self, resource: gateway::GRPCRoute) {
+impl kubert::index::IndexNamespacedResource<gateway::HTTPRoute> for Index {
+    fn apply(&mut self, resource: gateway::HTTPRoute) {
+        if self.index_http_route(resource) {
+            self.reconcile_if_leader();
+        }
+    }
+
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_http_route(namespace, name);
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<gateway::HTTPRoute>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_http_route,
+            Self::remove_http_route,
+        );
+    }
+}
+
+impl Index {
+    fn index_grpc_route(&mut self, resource: gateway::GRPCRoute) -> bool {
         let namespace = resource
             .namespace()
             .expect("GRPCRoute must have a namespace");
@@ -1528,16 +1567,10 @@ impl kubert::index::IndexNamespacedResource<gateway::GRPCRoute> for Index {
             statuses: vec![gateway::GrpcRouteStatus { parents: statuses }],
         };
         tracing::trace!(?route);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_grpc_route(id.clone(), &route) {
-            return;
-        }
-
-        self.reconcile_if_leader();
+        self.update_grpc_route(id, &route)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_grpc_route(&mut self, namespace: String, name: String) -> bool {
         let id = NamespaceGroupKindName {
             namespace,
             gkn: GroupKindName {
@@ -1546,15 +1579,37 @@ impl kubert::index::IndexNamespacedResource<gateway::GRPCRoute> for Index {
                 group: gateway::GRPCRoute::group(&()),
             },
         };
-        self.grpc_route_refs.remove(&id);
+        self.grpc_route_refs.remove(&id).is_some()
     }
-
-    // Since apply only reindexes a single GRPCRoute at a time, there's no need
-    // to handle resets specially.
 }
 
-impl kubert::index::IndexNamespacedResource<gateway::TLSRoute> for Index {
-    fn apply(&mut self, resource: gateway::TLSRoute) {
+impl kubert::index::IndexNamespacedResource<gateway::GRPCRoute> for Index {
+    fn apply(&mut self, resource: gateway::GRPCRoute) {
+        if self.index_grpc_route(resource) {
+            self.reconcile_if_leader();
+        }
+    }
+
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_grpc_route(namespace, name);
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<gateway::GRPCRoute>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_grpc_route,
+            Self::remove_grpc_route,
+        );
+    }
+}
+
+impl Index {
+    fn index_tls_route(&mut self, resource: gateway::TLSRoute) -> bool {
         let namespace = resource
             .namespace()
             .expect("TlsRoute must have a namespace");
@@ -1596,16 +1651,10 @@ impl kubert::index::IndexNamespacedResource<gateway::TLSRoute> for Index {
             statuses: vec![gateway::TlsRouteStatus { parents: statuses }],
         };
         tracing::trace!(?route);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_tls_route(id.clone(), &route) {
-            return;
-        }
-
-        self.reconcile_if_leader();
+        self.update_tls_route(id, &route)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_tls_route(&mut self, namespace: String, name: String) -> bool {
         let id = NamespaceGroupKindName {
             namespace,
             gkn: GroupKindName {
@@ -1614,15 +1663,37 @@ impl kubert::index::IndexNamespacedResource<gateway::TLSRoute> for Index {
                 name: name.into(),
             },
         };
-        self.tls_route_refs.remove(&id);
+        self.tls_route_refs.remove(&id).is_some()
     }
-
-    // Since apply only reindexes a single HTTPRoute at a time, there's no need
-    // to handle resets specially.
 }
 
-impl kubert::index::IndexNamespacedResource<gateway::TCPRoute> for Index {
-    fn apply(&mut self, resource: gateway::TCPRoute) {
+impl kubert::index::IndexNamespacedResource<gateway::TLSRoute> for Index {
+    fn apply(&mut self, resource: gateway::TLSRoute) {
+        if self.index_tls_route(resource) {
+            self.reconcile_if_leader();
+        }
+    }
+
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_tls_route(namespace, name);
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<gateway::TLSRoute>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_tls_route,
+            Self::remove_tls_route,
+        );
+    }
+}
+
+impl Index {
+    fn index_tcp_route(&mut self, resource: gateway::TCPRoute) -> bool {
         let namespace = resource
             .namespace()
             .expect("TcpRoute must have a namespace");
@@ -1664,16 +1735,10 @@ impl kubert::index::IndexNamespacedResource<gateway::TCPRoute> for Index {
             statuses: vec![gateway::TcpRouteStatus { parents: statuses }],
         };
         tracing::trace!(?route);
-        // Insert into the index; if the route is already in the index, and it hasn't
-        // changed, skip creating a patch.
-        if !self.update_tcp_route(id.clone(), &route) {
-            return;
-        }
-
-        self.reconcile_if_leader();
+        self.update_tcp_route(id, &route)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_tcp_route(&mut self, namespace: String, name: String) -> bool {
         let id = NamespaceGroupKindName {
             namespace,
             gkn: GroupKindName {
@@ -1682,50 +1747,115 @@ impl kubert::index::IndexNamespacedResource<gateway::TCPRoute> for Index {
                 name: name.into(),
             },
         };
-        self.tcp_route_refs.remove(&id);
+        self.tcp_route_refs.remove(&id).is_some()
+    }
+}
+
+impl kubert::index::IndexNamespacedResource<gateway::TCPRoute> for Index {
+    fn apply(&mut self, resource: gateway::TCPRoute) {
+        if self.index_tcp_route(resource) {
+            self.reconcile_if_leader();
+        }
     }
 
-    // Since apply only reindexes a single HTTPRoute at a time, there's no need
-    // to handle resets specially.
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_tcp_route(namespace, name);
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<gateway::TCPRoute>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_tcp_route,
+            Self::remove_tcp_route,
+        );
+    }
+}
+
+impl Index {
+    fn index_server(&mut self, resource: policy::Server) -> bool {
+        let namespace = resource.namespace().expect("Server must have a namespace");
+        let name = resource.name_unchecked();
+        self.servers.insert(ResourceId::new(namespace, name))
+    }
+
+    fn remove_server(&mut self, namespace: String, name: String) -> bool {
+        self.servers.remove(&ResourceId::new(namespace, name))
+    }
 }
 
 impl kubert::index::IndexNamespacedResource<policy::Server> for Index {
     fn apply(&mut self, resource: policy::Server) {
-        let namespace = resource.namespace().expect("Server must have a namespace");
-        let name = resource.name_unchecked();
-        self.servers.insert(ResourceId::new(namespace, name));
+        self.index_server(resource);
         self.reconcile_if_leader();
     }
 
     fn delete(&mut self, namespace: String, name: String) {
-        self.servers.remove(&ResourceId::new(namespace, name));
+        self.remove_server(namespace, name);
         self.reconcile_if_leader();
     }
 
-    // Since apply only reindexes a single Server at a time, there's no need
-    // to handle resets specially.
+    fn reset(&mut self, resources: Vec<policy::Server>, removed: kubert::index::NamespacedRemoved) {
+        self.reset_resources(resources, removed, Self::index_server, Self::remove_server);
+    }
+}
+
+impl Index {
+    fn index_service(&mut self, resource: k8s::Service) -> bool {
+        let namespace = resource.namespace().expect("Service must have a namespace");
+        let name = resource.name_unchecked();
+        let id = ResourceId::new(namespace, name);
+        let svc: Service = resource.into();
+        match self.services.entry(id) {
+            Entry::Vacant(entry) => {
+                entry.insert(svc);
+                true
+            }
+            Entry::Occupied(mut entry) => {
+                if *entry.get() != svc {
+                    entry.insert(svc);
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    fn remove_service(&mut self, namespace: String, name: String) -> bool {
+        self.services
+            .remove(&ResourceId::new(namespace, name))
+            .is_some()
+    }
 }
 
 impl kubert::index::IndexNamespacedResource<k8s::Service> for Index {
     fn apply(&mut self, resource: k8s::Service) {
-        let namespace = resource.namespace().expect("Service must have a namespace");
-        let name = resource.name_unchecked();
-        self.services
-            .insert(ResourceId::new(namespace, name), resource.into());
+        self.index_service(resource);
         self.reconcile_if_leader();
     }
 
     fn delete(&mut self, namespace: String, name: String) {
-        self.services.remove(&ResourceId::new(namespace, name));
+        self.remove_service(namespace, name);
         self.reconcile_if_leader();
     }
 
-    // Since apply only reindexes a single Service at a time, there's no need
-    // to handle resets specially.
+    fn reset(&mut self, resources: Vec<k8s::Service>, removed: kubert::index::NamespacedRemoved) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_service,
+            Self::remove_service,
+        );
+    }
 }
 
-impl kubert::index::IndexNamespacedResource<policy::HttpLocalRateLimitPolicy> for Index {
-    fn apply(&mut self, resource: policy::HttpLocalRateLimitPolicy) {
+impl Index {
+    fn index_ratelimit(&mut self, resource: policy::HttpLocalRateLimitPolicy) -> bool {
         let namespace = resource
             .namespace()
             .expect("HTTPLocalRateLimitPolicy must have a namespace");
@@ -1747,18 +1877,44 @@ impl kubert::index::IndexNamespacedResource<policy::HttpLocalRateLimitPolicy> fo
             status_conditions,
         };
 
-        self.index_ratelimit(id, rl);
+        tracing::trace!(?rl);
+        self.update_ratelimit(id, &rl)
     }
 
-    fn delete(&mut self, namespace: String, name: String) {
+    fn remove_ratelimit(&mut self, namespace: String, name: String) -> bool {
         let id = ResourceId::new(namespace, name);
-        self.ratelimits.remove(&id);
-        self.reconcile_if_leader();
+        self.ratelimits.remove(&id).is_some()
     }
 }
 
-impl kubert::index::IndexNamespacedResource<policy::EgressNetwork> for Index {
-    fn apply(&mut self, resource: policy::EgressNetwork) {
+impl kubert::index::IndexNamespacedResource<policy::HttpLocalRateLimitPolicy> for Index {
+    fn apply(&mut self, resource: policy::HttpLocalRateLimitPolicy) {
+        if self.index_ratelimit(resource) {
+            self.reconcile_if_leader();
+        }
+    }
+
+    fn delete(&mut self, namespace: String, name: String) {
+        self.remove_ratelimit(namespace, name);
+        self.reconcile_if_leader();
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<policy::HttpLocalRateLimitPolicy>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_ratelimit,
+            Self::remove_ratelimit,
+        );
+    }
+}
+
+impl Index {
+    fn index_egress_network(&mut self, resource: policy::EgressNetwork) -> bool {
         let namespace = resource
             .namespace()
             .expect("EgressNetwork must have a namespace");
@@ -1796,13 +1952,39 @@ impl kubert::index::IndexNamespacedResource<policy::EgressNetwork> for Index {
             networks,
         };
 
-        self.index_egress_network(id, net);
+        tracing::trace!(?net);
+        self.update_egress_net(id, &net)
+    }
+
+    fn remove_egress_network(&mut self, namespace: String, name: String) -> bool {
+        let id = ResourceId::new(namespace, name);
+        self.egress_networks.remove(&id).is_some()
+    }
+}
+
+impl kubert::index::IndexNamespacedResource<policy::EgressNetwork> for Index {
+    fn apply(&mut self, resource: policy::EgressNetwork) {
+        if self.index_egress_network(resource) {
+            self.reconcile_if_leader();
+        }
     }
 
     fn delete(&mut self, namespace: String, name: String) {
-        let id = ResourceId::new(namespace, name);
-        self.egress_networks.remove(&id);
+        self.remove_egress_network(namespace, name);
         self.reconcile_if_leader();
+    }
+
+    fn reset(
+        &mut self,
+        resources: Vec<policy::EgressNetwork>,
+        removed: kubert::index::NamespacedRemoved,
+    ) {
+        self.reset_resources(
+            resources,
+            removed,
+            Self::index_egress_network,
+            Self::remove_egress_network,
+        );
     }
 }
 
