@@ -1,6 +1,6 @@
 {
     "name": "linkerd2",
-    "image": "ghcr.io/linkerd/dev:v55",
+    "image": "ghcr.io/linkerd/dev:v57",
     // "dockerFile": "./Dockerfile",
     // "context": "..",
     "features": {
@@ -9,6 +9,7 @@
     "customizations": {
         "vscode": {
             "extensions": [
+                "anthropic.claude-code",
                 "DavidAnson.vscode-markdownlint",
                 "golang.go",
                 "kokakiwi.vscode-just",
@@ -23,7 +24,8 @@
                 "go.lintTool": "golangci-lint",
                 // TODO(ver) Find a way to enforce YAML formatting.
                 // See https://github.com/redhat-developer/vscode-yaml/discussions/839
-                "yaml.format.enable": false
+                "yaml.format.enable": false,
+                "terminal.integrated.defaultProfile.linux": "bash"
             }
         }
     },
@@ -40,7 +42,31 @@
     ],
     "overrideCommand": false,
     "remoteUser": "code",
+    "containerEnv": {
+        "CLAUDE_CONFIG_DIR": "/home/code/.claude"
+    },
     "mounts": [
-        "source=/var/run/docker.sock,target=/var/run/docker-host.sock,type=bind"
-    ]
+        {
+            "source": "/var/run/docker.sock",
+            "target": "/var/run/docker-host.sock",
+            "type": "bind"
+        },
+        // Fixed volume names so the Claude and gh logins are shared
+        // by every container built from this config (it's enough to
+        // login once and it is persistent across rebuilds), including
+        // one per git worktree.
+        {
+            "source": "linkerd2-claude-code-config",
+            "target": "/home/code/.claude",
+            "type": "volume"
+        },
+        {
+            "source": "linkerd2-gh-config",
+            "target": "/home/code/.config/gh",
+            "type": "volume"
+        }
+    ],
+    "postCreateCommand": {
+        "fixVolumePerms": "sudo chown -R code: /home/code/.config /home/code/.claude"
+    }
 }
