@@ -1,4 +1,7 @@
-use std::{num::NonZeroU16, sync::Arc};
+use std::{
+    num::{NonZeroU16, NonZeroUsize},
+    sync::Arc,
+};
 
 use crate::{ports::PortSet, DefaultPolicy};
 use linkerd_policy_controller_core::IpNet;
@@ -36,9 +39,16 @@ pub struct ClusterInfo {
     /// The namespace that is designated for egress configuration
     /// affecting all workloads across the cluster
     pub global_egress_network_namespace: Arc<String>,
+
+    /// The most default ports a workload may have indexed at once.
+    pub max_default_ports_per_workload: NonZeroUsize,
 }
 
 impl ClusterInfo {
+    /// Default for [`Self::max_default_ports_per_workload`].
+    pub const DEFAULT_MAX_DEFAULT_PORTS_PER_WORKLOAD: NonZeroUsize =
+        NonZeroUsize::new(1000).unwrap();
+
     pub(crate) fn service_account_identity(&self, ns: &str, sa: &str) -> String {
         format!(
             "{}.{}.serviceaccount.identity.{}.{}",

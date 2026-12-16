@@ -14,7 +14,7 @@ use kube::{core::DeserializeGuard, runtime::watcher, ResourceExt};
 use prometheus_client::registry::Registry;
 use serde::de::DeserializeOwned;
 use std::fmt::Debug;
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, num::NonZeroUsize, sync::Arc};
 use tokio::{sync::mpsc, time::Duration};
 use tonic::transport::Server;
 use tracing::{info, info_span, instrument, Instrument};
@@ -105,6 +105,10 @@ pub struct Args {
 
     #[clap(long, default_value = "linkerd-egress")]
     global_egress_network_namespace: String,
+
+    /// The most default ports a workload may have indexed at once.
+    #[clap(long, default_value_t = ClusterInfo::DEFAULT_MAX_DEFAULT_PORTS_PER_WORKLOAD)]
+    max_default_ports_per_workload: NonZeroUsize,
 }
 
 impl Args {
@@ -133,6 +137,7 @@ impl Args {
             patch_timeout_ms,
             allow_l5d_request_headers,
             global_egress_network_namespace,
+            max_default_ports_per_workload,
         } = self;
 
         let server = if admission_controller_disabled {
@@ -154,6 +159,7 @@ impl Args {
             default_opaque_ports,
             probe_networks,
             global_egress_network_namespace,
+            max_default_ports_per_workload,
         });
 
         // Build the API index data structures which will maintain information

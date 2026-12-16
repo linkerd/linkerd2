@@ -88,6 +88,7 @@ impl TestConfig {
             default_opaque_ports: Default::default(),
             probe_networks,
             global_egress_network_namespace: Arc::new("linkerd-egress".to_string()),
+            max_default_ports_per_workload: ClusterInfo::DEFAULT_MAX_DEFAULT_PORTS_PER_WORKLOAD,
         };
         let index = Index::shared(Arc::new(cluster));
         Self { index }
