@@ -75,9 +75,12 @@ func Validate(data []byte) error {
 			return fmt.Errorf("ServiceProfile %q has a route with no name", serviceProfile.Name)
 		}
 		if route.Timeout != "" {
-			_, err := time.ParseDuration(route.Timeout)
+			timeout, err := time.ParseDuration(route.Timeout)
 			if err != nil {
 				return fmt.Errorf("ServiceProfile %q has a route with an invalid timeout: %w", serviceProfile.Name, err)
+			}
+			if timeout < 0 {
+				return fmt.Errorf("ServiceProfile %q has a route with a negative timeout: %s", serviceProfile.Name, route.Timeout)
 			}
 		}
 		if route.Condition == nil {
@@ -111,9 +114,12 @@ func Validate(data []byte) error {
 			return fmt.Errorf("ServiceProfile %q RetryBudget missing TTL field", serviceProfile.Name)
 		}
 
-		_, err := time.ParseDuration(rb.TTL)
+		ttl, err := time.ParseDuration(rb.TTL)
 		if err != nil {
 			return fmt.Errorf("ServiceProfile %q RetryBudget: %w", serviceProfile.Name, err)
+		}
+		if ttl < 0 {
+			return fmt.Errorf("ServiceProfile %q RetryBudget TTL must not be negative: %s", serviceProfile.Name, rb.TTL)
 		}
 	}
 
