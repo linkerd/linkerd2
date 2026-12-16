@@ -13,8 +13,8 @@ RUN ./bin/install-deps $TARGETARCH
 FROM --platform=$BUILDPLATFORM node:20-bookworm AS webpack-bundle
 RUN bin/scurl --retry=2 https://yarnpkg.com/install.sh | bash -s -- --version 1.22.10 --network-concurrency 1
 
-ENV PATH /root/.yarn/bin:$PATH
-ENV ROOT /linkerd-build
+ENV PATH=/root/.yarn/bin:$PATH
+ENV ROOT=/linkerd-build
 WORKDIR $ROOT
 
 # copy build script
@@ -27,7 +27,7 @@ RUN ./bin/web setup install --frozen-lockfile
 # build frontend assets
 # set the env to production *after* yarn has done an install, to make sure all
 # libraries required for building are included.
-ENV NODE_ENV production
+ENV NODE_ENV=production
 COPY web/app ./web/app
 RUN ./bin/web build
 
