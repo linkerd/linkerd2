@@ -1087,10 +1087,10 @@
   resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-7.29.7.tgz#12022450c45a4da6d8d8287b18a4ff2ddb23f768"
   integrity sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==
 
-"@babel/runtime@^8.0.5":
-  version "8.0.5"
-  resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-8.0.5.tgz#7b9cdb3ecdd4d9f5975f9a8a64c391a8ce04c436"
-  integrity sha512-7NK+Lz3spQ52XsUGTxIEVU4jYN2/dIaX8sTxRFAUtYmttYZnVh3aehiihv+/Gb7+duMNHl2OrFcBQRyOHScxpg==
+"@babel/runtime@^8.1.5":
+  version "8.1.5"
+  resolved "https://registry.yarnpkg.com/@babel/runtime/-/runtime-8.1.5.tgz#f982d9d1c0105e7ecace0dedba07b8d7d039d943"
+  integrity sha512-XR0q8unX25uRjgbf0N34x/Tn8KCOkRnipHql9RNQZZ9pAgkmrps/C/sdnKPeNj9jIXQjE/cwQOBXRXB8b/LtRA==
 
 "@babel/template@^7.18.6", "@babel/template@^7.29.17", "@babel/template@^7.29.7":
   version "7.29.17"
