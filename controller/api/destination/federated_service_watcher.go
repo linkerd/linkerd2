@@ -16,7 +16,7 @@ import (
 )
 
 // FederatedServiceWatcher watches federated services for the local discovery
-// and remote discovery annotations and subscribes to the approprite local and
+// and remote discovery annotations and subscribes to the appropriate local and
 // remote services.
 type federatedServiceWatcher struct {
 	services       map[watcher.ServiceID]*federatedService
@@ -38,7 +38,7 @@ type remoteDiscoveryID struct {
 
 // FederatedService represents a federated service and it may have a local
 // discovery target and remote discovery targets. This struct holds a list of
-// subsribers that are subscribed to the federated service.
+// subscribers that are subscribed to the federated service.
 type federatedService struct {
 	namespace string
 
@@ -237,7 +237,7 @@ func (fs *federatedService) update(service *corev1.Service) {
 	for _, id := range fs.remoteDiscovery {
 		if !slices.Contains(newRemoteDiscovery, id) {
 			for i := range fs.subscribers {
-				fs.remoteDiscoveryUnsubscribe(&fs.subscribers[i], id)
+				fs.remoteDiscoveryUnsubscribe(&fs.subscribers[i], id, true)
 			}
 		}
 	}
@@ -248,13 +248,13 @@ func (fs *federatedService) update(service *corev1.Service) {
 		if newLocalDiscovery != "" {
 			for i := range fs.subscribers {
 				if fs.localDiscovery != "" {
-					fs.localDiscoveryUnsubscribe(&fs.subscribers[i], fs.localDiscovery)
+					fs.localDiscoveryUnsubscribe(&fs.subscribers[i], fs.localDiscovery, true)
 				}
 				fs.localDiscoverySubscribe(&fs.subscribers[i], newLocalDiscovery)
 			}
 		} else {
 			for i := range fs.subscribers {
-				fs.localDiscoveryUnsubscribe(&fs.subscribers[i], fs.localDiscovery)
+				fs.localDiscoveryUnsubscribe(&fs.subscribers[i], fs.localDiscovery, true)
 			}
 		}
 	}
@@ -334,11 +334,14 @@ func (fs *federatedService) unsubscribe(
 	subscribers := make([]federatedServiceSubscriber, 0)
 	for i, subscriber := range fs.subscribers {
 		if subscriber.stream.inner == stream {
+			// The stream is going away, so the client keeps the endpoints it
+			// has until it resubscribes. Sending a Remove here would make it
+			// drop them all while it reconnects.
 			for id := range subscriber.remoteTranslators {
-				fs.remoteDiscoveryUnsubscribe(&fs.subscribers[i], id)
+				fs.remoteDiscoveryUnsubscribe(&fs.subscribers[i], id, false)
 			}
 			for localDiscovery := range subscriber.localTranslators {
-				fs.localDiscoveryUnsubscribe(&fs.subscribers[i], localDiscovery)
+				fs.localDiscoveryUnsubscribe(&fs.subscribers[i], localDiscovery, false)
 			}
 			subscriber.stream.Stop()
 		} else {
@@ -394,9 +397,14 @@ func (fs *federatedService) remoteDiscoverySubscribe(
 	}
 }
 
+// remoteDiscoveryUnsubscribe stops sending the subscriber updates for a remote
+// member of the federated service. withRemove tells the subscriber to remove
+// that member's endpoints, which is only correct when the member is leaving
+// the federated service, not when the subscriber's stream is torn down.
 func (fs *federatedService) remoteDiscoveryUnsubscribe(
 	subscriber *federatedServiceSubscriber,
 	id remoteDiscoveryID,
+	withRemove bool,
 ) {
 	remoteWatcher, _, found := fs.clusterStore.Get(id.cluster)
 	if !found {
@@ -404,14 +412,17 @@ func (fs *federatedService) remoteDiscoveryUnsubscribe(
 		return
 	}
 
-	translator := subscriber.remoteTranslators[id]
+	translator, found := subscriber.remoteTranslators[id]
+	if !found {
+		return
+	}
 	fs.log.Debugf("Unsubscribing from remote discovery service %s in cluster %s", id.service, id.cluster)
 	filterKey := watcher.FilterKey{
 		Hostname:                subscriber.instanceID,
 		NodeName:                subscriber.nodeName,
 		EnableEndpointFiltering: false, // Endpoint filtering is disabled for remote discovery.
 	}
-	remoteWatcher.Unsubscribe(id.service, subscriber.port, filterKey, translator, true)
+	remoteWatcher.Unsubscribe(id.service, subscriber.port, filterKey, translator, withRemove)
 	translator.DrainAndStop()
 	delete(subscriber.remoteTranslators, id)
 }
@@ -455,19 +466,22 @@ func (fs *federatedService) localDiscoverySubscribe(
 	}
 }
 
+// localDiscoveryUnsubscribe is the local-member counterpart of
+// remoteDiscoveryUnsubscribe, with the same meaning for withRemove.
 func (fs *federatedService) localDiscoveryUnsubscribe(
 	subscriber *federatedServiceSubscriber,
 	localDiscovery string,
+	withRemove bool,
 ) {
 	translator, found := subscriber.localTranslators[localDiscovery]
 	if found {
-		fs.log.Debugf("Unsubscribing to local discovery service %s", localDiscovery)
+		fs.log.Debugf("Unsubscribing from local discovery service %s", localDiscovery)
 		filterKey := watcher.FilterKey{
 			Hostname:                subscriber.instanceID,
 			NodeName:                subscriber.nodeName,
 			EnableEndpointFiltering: true, // Endpoint filtering is enabled for local discovery.
 		}
-		fs.localEndpoints.Unsubscribe(watcher.ServiceID{Namespace: fs.namespace, Name: localDiscovery}, subscriber.port, filterKey, translator, true)
+		fs.localEndpoints.Unsubscribe(watcher.ServiceID{Namespace: fs.namespace, Name: localDiscovery}, subscriber.port, filterKey, translator, withRemove)
 		translator.DrainAndStop()
 		delete(subscriber.localTranslators, localDiscovery)
 	}
@@ -480,22 +494,25 @@ func remoteDiscoveryIDs(service *corev1.Service, log *logging.Entry) []remoteDis
 	}
 
 	remotes := strings.Split(remoteDiscovery, ",")
-	ids := make([]remoteDiscoveryID, 0)
+	ids := make([]remoteDiscoveryID, 0, len(remotes))
 	for _, remote := range remotes {
 		parts := strings.Split(remote, "@")
 		if len(parts) != 2 {
 			log.Errorf("Invalid remote discovery service '%s'", remote)
 			continue
 		}
-		remoteSvc := parts[0]
-		cluster := parts[1]
-		ids = append(ids, remoteDiscoveryID{
-			cluster: cluster,
+		id := remoteDiscoveryID{
+			cluster: parts[1],
 			service: watcher.ServiceID{
 				Namespace: service.Namespace,
-				Name:      remoteSvc,
+				Name:      parts[0],
 			},
-		})
+		}
+		// Each target is subscribed once, so skip repeated entries.
+		if slices.Contains(ids, id) {
+			continue
+		}
+		ids = append(ids, id)
 	}
 	return ids
 }
