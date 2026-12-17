@@ -22,19 +22,19 @@ type MockProm struct {
 }
 
 // Query performs a query for the given time.
-func (m *MockProm) Query(ctx context.Context, query string, ts time.Time, opts ...promv1.Option) (model.Value, promv1.Warnings, error) {
+func (m *MockProm) Query(ctx context.Context, query string, ts time.Time, opts ...promv1.Option) (model.Value, promv1.Warnings, promv1.Infos, error) {
 	m.rwLock.Lock()
 	defer m.rwLock.Unlock()
 	m.QueriesExecuted = append(m.QueriesExecuted, query)
-	return m.Res, nil, nil
+	return m.Res, nil, nil, nil
 }
 
 // QueryRange performs a query for the given range.
-func (m *MockProm) QueryRange(ctx context.Context, query string, r promv1.Range, opts ...promv1.Option) (model.Value, promv1.Warnings, error) {
+func (m *MockProm) QueryRange(ctx context.Context, query string, r promv1.Range, opts ...promv1.Option) (model.Value, promv1.Warnings, promv1.Infos, error) {
 	m.rwLock.Lock()
 	defer m.rwLock.Unlock()
 	m.QueriesExecuted = append(m.QueriesExecuted, query)
-	return m.Res, nil, nil
+	return m.Res, nil, nil, nil
 }
 
 // AlertManagers returns an overview of the current state of the Prometheus alert
@@ -70,13 +70,13 @@ func (m *MockProm) Flags(ctx context.Context) (promv1.FlagsResult, error) {
 }
 
 // LabelValues performs a query for the values of the given label, time range and matchers.
-func (m *MockProm) LabelValues(ctx context.Context, label string, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) (model.LabelValues, promv1.Warnings, error) {
-	return nil, nil, nil
+func (m *MockProm) LabelValues(ctx context.Context, label string, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) (model.LabelValues, promv1.Warnings, promv1.Infos, error) {
+	return nil, nil, nil, nil
 }
 
 // Series finds series by label matchers.
-func (m *MockProm) Series(ctx context.Context, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) ([]model.LabelSet, promv1.Warnings, error) {
-	return nil, nil, nil
+func (m *MockProm) Series(ctx context.Context, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) ([]model.LabelSet, promv1.Warnings, promv1.Infos, error) {
+	return nil, nil, nil, nil
 }
 
 // Snapshot creates a snapshot of all current data into
@@ -93,8 +93,8 @@ func (m *MockProm) Targets(ctx context.Context) (promv1.TargetsResult, error) {
 }
 
 // LabelNames returns the unique label names present in the block in sorted order by given time range and matchers.
-func (m *MockProm) LabelNames(ctx context.Context, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) (model.LabelNames, promv1.Warnings, error) {
-	return model.LabelNames{}, nil, nil
+func (m *MockProm) LabelNames(ctx context.Context, matches []string, startTime time.Time, endTime time.Time, opts ...promv1.Option) (model.LabelNames, promv1.Warnings, promv1.Infos, error) {
+	return model.LabelNames{}, nil, nil, nil
 }
 
 // Runtimeinfo returns the runtime info about Prometheus

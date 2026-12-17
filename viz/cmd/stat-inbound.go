@@ -230,9 +230,12 @@ func queryRate(
 			append(groupBy, prometheus.GroupByLabelNames(resource)...),
 		)
 		log.Debug(query)
-		val, warn, err := promAPI.Query(ctx, query, time.Time{})
+		val, warn, info, err := promAPI.Query(ctx, query, time.Time{})
 		if warn != nil {
 			log.Warnf("%v", warn)
+		}
+		if info != nil {
+			log.Infof("%v", info)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "failed to query Prometheus: ", err.Error())
@@ -270,9 +273,12 @@ func queryQuantiles(
 				append(groupBy, prometheus.GroupByLabelNames(resource)...),
 			)
 			log.Debug(query)
-			val, warn, err := promAPI.Query(ctx, query, time.Time{})
+			val, warn, info, err := promAPI.Query(ctx, query, time.Time{})
 			if warn != nil {
 				log.Warnf("%v", warn)
+			}
+			if info != nil {
+				log.Infof("%v", info)
 			}
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "failed to query Prometheus: ", err.Error())
