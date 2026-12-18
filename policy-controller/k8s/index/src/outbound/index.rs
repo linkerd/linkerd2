@@ -839,6 +839,18 @@ impl Namespace {
     ) {
         tracing::debug!(?route);
 
+        // Every namespace index receives every route update. Only convert the route in
+        // namespaces that hold one of its Service or EgressNetwork parents, so that the
+        // conversion, and any error it logs, is not repeated once per namespace.
+        let route_namespace = route.namespace();
+        if !route.parent_refs().iter().flatten().any(|parent_ref| {
+            is_parent_service_or_egress_network(&parent_ref.kind, &parent_ref.group)
+                && *parent_ref.namespace.as_ref().unwrap_or(&route_namespace) == *self.namespace
+        }) {
+            self.remove_http_route_from_other_parents(&route);
+            return;
+        }
+
         let outbound_route = match http::convert_route(
             &self.namespace,
             route.clone(),
@@ -917,6 +929,10 @@ impl Namespace {
             }
         }
 
+        self.remove_http_route_from_other_parents(&route);
+    }
+
+    fn remove_http_route_from_other_parents(&mut self, route: &HttpRouteResource) {
         // Remove the route from all parents that are not in the route's parent_refs.
         for (resource_port, resource_routes) in self.resource_port_routes.iter_mut() {
             if !http::route_accepted_by_resource_port(route.status(), resource_port) {
@@ -937,6 +953,19 @@ impl Namespace {
         resource_info: &HashMap<ResourceRef, ResourceInfo>,
     ) {
         tracing::debug!(?route);
+
+        // Every namespace index receives every route update. Only convert the route in
+        // namespaces that hold one of its Service or EgressNetwork parents, so that the
+        // conversion, and any error it logs, is not repeated once per namespace.
+        let route_namespace = route.namespace().expect("GrpcRoute must have a namespace");
+        if !route.spec.parent_refs.iter().flatten().any(|parent_ref| {
+            is_parent_service_or_egress_network(&parent_ref.kind, &parent_ref.group)
+                && *parent_ref.namespace.as_ref().unwrap_or(&route_namespace) == *self.namespace
+        }) {
+            self.remove_grpc_route_from_other_parents(&route);
+            return;
+        }
+
         let outbound_route = match grpc::convert_route(
             &self.namespace,
             route.clone(),
@@ -1018,14 +1047,23 @@ impl Namespace {
             }
         }
 
+        self.remove_grpc_route_from_other_parents(&route);
+    }
+
+    fn remove_grpc_route_from_other_parents(&mut self, route: &gateway::GRPCRoute) {
+        let gknn = route
+            .gkn()
+            .namespaced(route.namespace().expect("Route must have namespace"));
+        let status = route.status.as_ref();
+
         // Remove the route from all parents that are not in the route's parent_refs.
         for (resource_port, resource_routes) in self.resource_port_routes.iter_mut() {
-            if !grpc::route_accepted_by_resource_port(route.status.as_ref(), resource_port) {
+            if !grpc::route_accepted_by_resource_port(status, resource_port) {
                 resource_routes.delete_grpc_route(&gknn);
             }
         }
         for (parent_name, routes) in self.service_grpc_routes.iter_mut() {
-            if !grpc::route_accepted_by_service(route.status.as_ref(), parent_name) {
+            if !grpc::route_accepted_by_service(status, parent_name) {
                 routes.remove(&gknn);
             }
         }
@@ -1038,6 +1076,19 @@ impl Namespace {
         resource_info: &HashMap<ResourceRef, ResourceInfo>,
     ) {
         tracing::debug!(?route);
+
+        // Every namespace index receives every route update. Only convert the route in
+        // namespaces that hold one of its Service or EgressNetwork parents, so that the
+        // conversion, and any error it logs, is not repeated once per namespace.
+        let route_namespace = route.namespace().expect("TlsRoute must have a namespace");
+        if !route.spec.parent_refs.iter().flatten().any(|parent_ref| {
+            is_parent_service_or_egress_network(&parent_ref.kind, &parent_ref.group)
+                && *parent_ref.namespace.as_ref().unwrap_or(&route_namespace) == *self.namespace
+        }) {
+            self.remove_tls_route_from_other_parents(&route);
+            return;
+        }
+
         let outbound_route =
             match tls::convert_route(&self.namespace, route.clone(), cluster_info, resource_info) {
                 Ok(route) => route,
@@ -1117,6 +1168,15 @@ impl Namespace {
             }
         }
 
+        self.remove_tls_route_from_other_parents(&route);
+    }
+
+    fn remove_tls_route_from_other_parents(&mut self, route: &gateway::TLSRoute) {
+        let gknn = route
+            .gkn()
+            .namespaced(route.namespace().expect("Route must have namespace"));
+        let status = route.status.as_ref();
+
         // Remove the route from all parents that are not in the route's parent_refs.
         for (resource_port, resource_routes) in self.resource_port_routes.iter_mut() {
             if !tls::route_accepted_by_resource_port(status, resource_port) {
@@ -1137,6 +1197,19 @@ impl Namespace {
         resource_info: &HashMap<ResourceRef, ResourceInfo>,
     ) {
         tracing::debug!(?route);
+
+        // Every namespace index receives every route update. Only convert the route in
+        // namespaces that hold one of its Service or EgressNetwork parents, so that the
+        // conversion, and any error it logs, is not repeated once per namespace.
+        let route_namespace = route.namespace().expect("TcpRoute must have a namespace");
+        if !route.spec.parent_refs.iter().flatten().any(|parent_ref| {
+            is_parent_service_or_egress_network(&parent_ref.kind, &parent_ref.group)
+                && *parent_ref.namespace.as_ref().unwrap_or(&route_namespace) == *self.namespace
+        }) {
+            self.remove_tcp_route_from_other_parents(&route);
+            return;
+        }
+
         let outbound_route =
             match tcp::convert_route(&self.namespace, route.clone(), cluster_info, resource_info) {
                 Ok(route) => route,
@@ -1215,6 +1288,15 @@ impl Namespace {
                     .insert(gknn.clone(), outbound_route.clone());
             }
         }
+
+        self.remove_tcp_route_from_other_parents(&route);
+    }
+
+    fn remove_tcp_route_from_other_parents(&mut self, route: &gateway::TCPRoute) {
+        let gknn = route
+            .gkn()
+            .namespaced(route.namespace().expect("Route must have namespace"));
+        let status = route.status.as_ref();
 
         // Remove the route from all parents that are not in the route's parent_refs.
         for (resource_port, resource_routes) in self.resource_port_routes.iter_mut() {
