@@ -4,6 +4,7 @@ mod grpc_routes;
 mod http_routes;
 mod meshtls_authentication;
 mod network_authentication;
+mod port_servers;
 mod ratelimit_policy;
 mod server_authorization;
 
@@ -29,7 +30,7 @@ use linkerd_policy_controller_k8s_api::{
     ResourceExt,
 };
 use maplit::*;
-use std::sync::Arc;
+use std::{num::NonZeroUsize, sync::Arc};
 use tokio::time;
 
 #[test]
@@ -292,6 +293,30 @@ impl TestConfig {
         default_policy: DefaultPolicy,
         probe_networks: Vec<IpNet>,
     ) -> Self {
+        Self::from_parts(
+            default_policy,
+            probe_networks,
+            ClusterInfo::DEFAULT_MAX_DEFAULT_PORTS_PER_WORKLOAD,
+        )
+    }
+
+    /// Config with the given `max_default_ports_per_workload`.
+    fn with_max_default_ports(max: NonZeroUsize) -> Self {
+        Self::from_parts(
+            DefaultPolicy::Allow {
+                authenticated_only: false,
+                cluster_only: true,
+            },
+            vec![],
+            max,
+        )
+    }
+
+    fn from_parts(
+        default_policy: DefaultPolicy,
+        probe_networks: Vec<IpNet>,
+        max_default_ports_per_workload: NonZeroUsize,
+    ) -> Self {
         let _tracing = Self::init_tracing();
         let cluster_net = "192.0.2.0/24".parse().unwrap();
         let detect_timeout = time::Duration::from_secs(1);
@@ -305,6 +330,7 @@ impl TestConfig {
             default_opaque_ports: Default::default(),
             probe_networks,
             global_egress_network_namespace: Arc::new("linkerd-egress".to_string()),
+            max_default_ports_per_workload,
         };
         let index = Index::shared(cluster.clone());
         Self {
