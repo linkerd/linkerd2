@@ -527,6 +527,39 @@ spec:
       pathRegex: /route-1,
     timeout: one-second`,
 		},
+		{
+			err: errors.New(`ServiceProfile "name.ns.svc.cluster.local" has a route with a negative timeout: -5s`),
+			sp: `apiVersion: linkerd.io/v1alpha2
+kind: ServiceProfile
+metadata:
+  name: name.ns.svc.cluster.local
+  namespace: linkerd-ns
+spec:
+  routes:
+  - name: name-1
+    condition:
+      method: GET
+      pathRegex: /route-1
+    timeout: -5s`,
+		},
+		{
+			err: errors.New(`ServiceProfile "name.ns.svc.cluster.local" RetryBudget TTL must not be negative: -10s`),
+			sp: `apiVersion: linkerd.io/v1alpha2
+kind: ServiceProfile
+metadata:
+  name: name.ns.svc.cluster.local
+  namespace: linkerd-ns
+spec:
+  retryBudget:
+    minRetriesPerSecond: 5
+    retryRatio: 0.2
+    ttl: -10s
+  routes:
+  - name: name-1
+    condition:
+      method: GET
+      pathRegex: /route-1`,
+		},
 	}
 
 	for id, exp := range expectations {
