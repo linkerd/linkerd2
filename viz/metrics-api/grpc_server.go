@@ -97,7 +97,7 @@ func (s *grpcServer) ListPods(ctx context.Context, req *pb.ListPodsRequest) (*pb
 		namespace = targetOwner.GetName()
 	}
 	if namespace != "" {
-		nsQuery = fmt.Sprintf("namespace=\"%s\"", namespace)
+		nsQuery = fmt.Sprintf("namespace=%q", namespace)
 	}
 	processStartTimeQuery := fmt.Sprintf(podQuery, nsQuery)
 
@@ -238,11 +238,26 @@ func (s *grpcServer) ListServices(ctx context.Context, req *pb.ListServicesReque
 	return &pb.ListServicesResponse{Services: svcs}, nil
 }
 
-// validateTimeWindow returns an error if the Prometheus scrape interval
-// is longer than the query time window. This is an opportunistic, best-effort
-// validation: if we cannot determine the Prometheus scrape interval for any
-// reason, we do not return an error.
+// validateTimeWindow returns an error if the window is set and is not a
+// duration, or if the Prometheus scrape interval is longer than the window. The
+// window is interpolated into the queries we build, so anything that is not a
+// duration is rejected before we reach Prometheus. The scrape interval
+// comparison is opportunistic, best-effort: if we cannot determine the
+// Prometheus scrape interval for any reason, we do not return an error.
 func (s *grpcServer) validateTimeWindow(ctx context.Context, window string) error {
+	if window == "" {
+		return nil
+	}
+
+	t, err := time.ParseDuration(window)
+	if err != nil {
+		return err
+	}
+
+	if s.prometheusAPI == nil {
+		return nil
+	}
+
 	config, err := s.prometheusAPI.Config(ctx)
 	if err != nil {
 		return nil
@@ -266,11 +281,6 @@ func (s *grpcServer) validateTimeWindow(ctx context.Context, window string) erro
 	scrape_interval, err := time.ParseDuration(scrape_interval_str)
 	if err != nil {
 		return nil
-	}
-
-	t, err := time.ParseDuration(window)
-	if err != nil {
-		return err
 	}
 
 	if t < scrape_interval {

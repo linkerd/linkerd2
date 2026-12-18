@@ -501,3 +501,107 @@ metadata:
 		}
 	})
 }
+
+func TestListPodsNamespaceQuoting(t *testing.T) {
+	t.Run("Quotes the namespace in the Prometheus query", func(t *testing.T) {
+		k8sAPI, err := k8s.NewFakeAPI()
+		if err != nil {
+			t.Fatalf("NewFakeAPI returned an error: %s", err)
+		}
+
+		mProm := prometheus.MockProm{Res: model.Vector{}}
+		fakeGrpcServer := grpcServer{
+			prometheusAPI:       &mProm,
+			k8sAPI:              k8sAPI,
+			controllerNamespace: "linkerd",
+			clusterDomain:       "mycluster.local",
+			ignoredNamespaces:   []string{},
+		}
+
+		k8sAPI.Sync(nil)
+
+		_, err = fakeGrpcServer.ListPods(context.TODO(), &pb.ListPodsRequest{
+			Selector: &pb.ResourceSelection{
+				Resource: &pb.Resource{
+					Namespace: `emojivoto" or (up) or x{y="`,
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("ListPods returned an error: %s", err)
+		}
+
+		expected := `max(process_start_time_seconds{namespace="emojivoto\" or (up) or x{y=\""}) by (pod, namespace)`
+		if len(mProm.QueriesExecuted) != 1 || mProm.QueriesExecuted[0] != expected {
+			t.Fatalf("Expected query:\n%s\nGot:\n%+v", expected, mProm.QueriesExecuted)
+		}
+	})
+}
+
+func TestValidateTimeWindow(t *testing.T) {
+	window := `1m])) by (job) or (sum(up)) #`
+
+	newServer := func(t *testing.T) (*prometheus.MockProm, grpcServer) {
+		t.Helper()
+		k8sAPI, err := k8s.NewFakeAPI()
+		if err != nil {
+			t.Fatalf("NewFakeAPI returned an error: %s", err)
+		}
+		mProm := prometheus.MockProm{Res: model.Vector{}}
+		k8sAPI.Sync(nil)
+		return &mProm, grpcServer{
+			prometheusAPI:       &mProm,
+			k8sAPI:              k8sAPI,
+			controllerNamespace: "linkerd",
+			clusterDomain:       "mycluster.local",
+			ignoredNamespaces:   []string{},
+		}
+	}
+
+	t.Run("Rejects a window that is not a duration", func(t *testing.T) {
+		_, fakeGrpcServer := newServer(t)
+
+		if err := fakeGrpcServer.validateTimeWindow(context.TODO(), "1m"); err != nil {
+			t.Fatalf("Expected no error, got: %s", err)
+		}
+
+		if err := fakeGrpcServer.validateTimeWindow(context.TODO(), window); err == nil {
+			t.Fatalf("Expected an error for window %q", window)
+		}
+
+		noProm := grpcServer{}
+		if err := noProm.validateTimeWindow(context.TODO(), "1m"); err != nil {
+			t.Fatalf("Expected no error without a Prometheus client, got: %s", err)
+		}
+	})
+
+	t.Run("Gateways rejects a window that is not a duration", func(t *testing.T) {
+		mProm, fakeGrpcServer := newServer(t)
+
+		_, err := fakeGrpcServer.Gateways(context.TODO(), &pb.GatewaysRequest{TimeWindow: window})
+		if err == nil {
+			t.Fatalf("Expected an error for window %q", window)
+		}
+		if len(mProm.QueriesExecuted) != 0 {
+			t.Fatalf("Expected no Prometheus queries, got: %+v", mProm.QueriesExecuted)
+		}
+	})
+
+	t.Run("Authz rejects a window that is not a duration", func(t *testing.T) {
+		mProm, fakeGrpcServer := newServer(t)
+
+		rsp, err := fakeGrpcServer.Authz(context.TODO(), &pb.AuthzRequest{
+			Resource:   &pb.Resource{Type: pkgK8s.Deployment, Namespace: "emojivoto", Name: "web"},
+			TimeWindow: window,
+		})
+		if err != nil {
+			t.Fatalf("Authz returned an error: %s", err)
+		}
+		if rsp.GetError() == nil {
+			t.Fatalf("Expected an error response for window %q", window)
+		}
+		if len(mProm.QueriesExecuted) != 0 {
+			t.Fatalf("Expected no Prometheus queries, got: %+v", mProm.QueriesExecuted)
+		}
+	})
+}
