@@ -221,14 +221,22 @@ status:
 	if err != nil {
 		t.Fatalf("failed to get stale pod: %s", err)
 	}
+	// An update (not a deletion) for the Failed pod must not clear the live pod.
 	ww.submitPodUpdate(stale, false)
-	ww.submitPodUpdate(stale, true)
-
 	if len(listener.updates) != 0 {
-		t.Fatalf("expected no updates from stale pod events, got %d", len(listener.updates))
+		t.Fatalf("expected no updates from stale pod update, got %d", len(listener.updates))
 	}
 	if wp.addr.Pod == nil || wp.addr.Pod.Name != "live" {
-		t.Fatalf("expected publisher to still be backed by pod live, got %v", wp.addr.Pod)
+		t.Fatalf("expected publisher to still be backed by pod live after stale pod update, got %v", wp.addr.Pod)
+	}
+
+	// Nor must its deletion.
+	ww.submitPodUpdate(stale, true)
+	if len(listener.updates) != 0 {
+		t.Fatalf("expected no updates from stale pod deletion, got %d", len(listener.updates))
+	}
+	if wp.addr.Pod == nil || wp.addr.Pod.Name != "live" {
+		t.Fatalf("expected publisher to still be backed by pod live after stale pod deletion, got %v", wp.addr.Pod)
 	}
 
 	live, err := k8sAPI.Pod().Lister().Pods("ns").Get("live")
