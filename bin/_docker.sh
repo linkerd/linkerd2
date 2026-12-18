@@ -25,6 +25,10 @@ export DOCKER_PUSH=${DOCKER_PUSH:-}
 
 export DOCKER_BUILDER=${DOCKER_BUILDER:-}
 
+# The platform to build single-arch images for (e.g. linux/arm64). Defaults to the builder's
+# native platform. Ignored when DOCKER_TARGET=multi-arch.
+export DOCKER_PLATFORM=${DOCKER_PLATFORM:-}
+
 # Default supported docker image architectures
 export SUPPORTED_ARCHS=${SUPPORTED_ARCHS:-linux/amd64,linux/arm64}
 
@@ -79,6 +83,8 @@ When building the multi-arch images it is required to push the images to the reg
 See https://github.com/docker/buildx/issues/59 for more details'
         exit 1
       fi
+    elif [ "$DOCKER_PLATFORM" ]; then
+      output_params+=" --platform $DOCKER_PLATFORM"
     fi
 
     # Allow for specifying docker builder engine
