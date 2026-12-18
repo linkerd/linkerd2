@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
-use kubert::index::IndexNamespacedResource;
+use kubert::index::{IndexNamespacedResource, NamespacedRemoved};
 use parking_lot::RwLock;
 
 /// A list of indexes for a specific resource type.
 ///
 /// An `IndexList` itself can then act as an index for that resource, and fans updates
 /// out to each index in the list by cloning the update.
+/// Resets deliver the complete batch to each child in order; they do not provide
+/// an atomic snapshot across child indexes.
 pub struct IndexList<A, T = A> {
     index: Arc<RwLock<A>>,
     tail: Option<T>,
@@ -30,6 +32,13 @@ where
             tail.delete(namespace.clone(), name.clone());
         }
         self.index.write().delete(namespace, name);
+    }
+
+    fn reset(&mut self, resources: Vec<R>, removed: NamespacedRemoved) {
+        if let Some(tail) = &mut self.tail {
+            tail.reset(resources.clone(), removed.clone());
+        }
+        self.index.write().reset(resources, removed);
     }
 }
 
@@ -57,3 +66,6 @@ impl<A> IndexList<A> {
         IndexList { index, tail: None }
     }
 }
+
+#[cfg(test)]
+mod tests;

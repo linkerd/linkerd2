@@ -1,6 +1,6 @@
 use linkerd_policy_controller_k8s_api as k8s_core_api;
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub(crate) struct Service {
     cluster_ip: Option<String>,
     type_: Option<String>,

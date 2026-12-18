@@ -41,6 +41,169 @@ fn pod_must_exist_for_lookup() {
         .expect_err("pod-0.ns-0 must not exist");
 }
 
+#[test]
+fn server_reset_preserves_watch_and_ignores_overlapping_removal() {
+    let test = TestConfig::default();
+    let mut pod = mk_pod("ns-0", "pod-0", Some(("container-0", None)));
+    pod.labels_mut().insert("app".into(), "app-0".into());
+    test.index.write().apply(pod);
+    let mut rx = test
+        .index
+        .write()
+        .pod_server_rx("ns-0", "pod-0", 8080.try_into().unwrap())
+        .unwrap();
+
+    let srv_old = mk_server(
+        "ns-0",
+        "srv-old",
+        Port::Number(8080.try_into().unwrap()),
+        Some(("app", "app-0")),
+        None::<(&str, &str)>,
+        Some(k8s::policy::server::ProxyProtocol::Http1),
+    );
+    let srv_new = mk_server(
+        "ns-0",
+        "srv-new",
+        Port::Number(8080.try_into().unwrap()),
+        Some(("app", "app-0")),
+        None::<(&str, &str)>,
+        Some(k8s::policy::server::ProxyProtocol::Grpc),
+    );
+    test.index.write().apply(srv_old.clone());
+    assert_eq!(
+        rx.borrow_and_update().reference,
+        ServerRef::Server("srv-old".into())
+    );
+
+    // Overlapping key in both `added` and `removed`: removal takes precedence,
+    // `srv-new` replaces `srv-old`, and the existing watch channel stays open.
+    let removed = [(
+        "ns-0".to_string(),
+        ["srv-old".to_string()].into_iter().collect(),
+    )]
+    .into_iter()
+    .collect();
+    test.index
+        .write()
+        .reset(vec![srv_old, srv_new.clone()], removed);
+    assert!(rx.has_changed().unwrap());
+    let updated = rx.borrow_and_update().clone();
+    assert_eq!(updated.reference, ServerRef::Server("srv-new".into()));
+    assert_eq!(updated.protocol, ProxyProtocol::Grpc);
+
+    // Removing the last server via overlapping reset returns the default server
+    // without closing the watch.
+    let removed = [(
+        "ns-0".to_string(),
+        ["srv-new".to_string()].into_iter().collect(),
+    )]
+    .into_iter()
+    .collect();
+    test.index.write().reset(vec![srv_new], removed);
+    assert!(rx.has_changed().unwrap());
+    assert_eq!(*rx.borrow_and_update(), test.default_server());
+}
+
+#[test]
+fn http_route_reset_preserves_other_api_group() {
+    let test = TestConfig::default();
+    let mut pod = mk_pod("ns-0", "pod-0", Some(("container-0", None)));
+    pod.labels_mut().insert("app".into(), "app-0".into());
+    test.index.write().apply(pod);
+    test.index.write().apply(mk_server(
+        "ns-0",
+        "srv-8080",
+        Port::Number(8080.try_into().unwrap()),
+        Some(("app", "app-0")),
+        None::<(&str, &str)>,
+        Some(k8s::policy::server::ProxyProtocol::Http1),
+    ));
+    let mut rx = test
+        .index
+        .write()
+        .pod_server_rx("ns-0", "pod-0", 8080.try_into().unwrap())
+        .unwrap();
+
+    let accepted_status = |group: &str| k8s::gateway::HttpRouteStatus {
+        parents: vec![k8s::gateway::HttpRouteStatusParents {
+            parent_ref: k8s::gateway::HttpRouteStatusParentsParentRef {
+                group: Some(group.into()),
+                kind: Some("Server".into()),
+                namespace: Some("ns-0".into()),
+                name: "srv-8080".into(),
+                section_name: None,
+                port: None,
+            },
+            controller_name: linkerd_policy_controller_core::POLICY_CONTROLLER_NAME.into(),
+            conditions: vec![k8s::Condition {
+                last_transition_time: k8s::Time(jiff::Timestamp::MIN),
+                message: "".into(),
+                observed_generation: None,
+                reason: "Accepted".into(),
+                status: "True".into(),
+                type_: "Accepted".into(),
+            }],
+        }],
+    };
+    let parent_ref = k8s::gateway::HttpRouteParentRefs {
+        group: Some("policy.linkerd.io".into()),
+        kind: Some("Server".into()),
+        namespace: None,
+        name: "srv-8080".into(),
+        section_name: None,
+        port: None,
+    };
+
+    let policy_route = k8s::policy::HttpRoute {
+        metadata: k8s::ObjectMeta {
+            namespace: Some("ns-0".into()),
+            name: Some("policy-route".into()),
+            ..Default::default()
+        },
+        spec: k8s::policy::HttpRouteSpec {
+            parent_refs: Some(vec![parent_ref.clone()]),
+            hostnames: None,
+            rules: Some(vec![]),
+        },
+        status: Some(accepted_status("policy.linkerd.io")),
+    };
+    let gateway_route = k8s::gateway::HTTPRoute {
+        metadata: k8s::ObjectMeta {
+            namespace: Some("ns-0".into()),
+            name: Some("gateway-route".into()),
+            ..Default::default()
+        },
+        spec: k8s::gateway::HttpRouteSpec {
+            parent_refs: Some(vec![parent_ref]),
+            hostnames: None,
+            rules: Some(vec![]),
+            use_default_gateways: None,
+        },
+        status: Some(accepted_status("policy.linkerd.io")),
+    };
+
+    test.index.write().apply(policy_route);
+    test.index.write().apply(gateway_route);
+    assert_eq!(rx.borrow_and_update().http_routes.len(), 2);
+
+    // Emptying policy::HttpRoute via reset must NOT wipe gateway::HTTPRoute.
+    let removed = [(
+        "ns-0".to_string(),
+        ["policy-route".to_string()].into_iter().collect(),
+    )]
+    .into_iter()
+    .collect();
+    test.index
+        .write()
+        .reset(Vec::<k8s::policy::HttpRoute>::new(), removed);
+    let routes = rx.borrow_and_update().http_routes.clone();
+    assert_eq!(routes.len(), 1);
+    assert!(routes.keys().any(|r| matches!(
+        r,
+        RouteRef::Resource(gkn) if gkn.name.as_ref() == "gateway-route"
+    )));
+}
+
 struct TestConfig {
     index: SharedIndex,
     detect_timeout: time::Duration,

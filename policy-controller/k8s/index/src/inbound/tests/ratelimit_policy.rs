@@ -82,6 +82,48 @@ fn ratelimit_policy_with_server() {
     );
 }
 
+#[test]
+fn ratelimit_survives_removal_of_last_server() {
+    let test = TestConfig::default();
+    let srv = mk_server(
+        "ns-0",
+        "srv-8080",
+        Port::Number(8080.try_into().unwrap()),
+        Some(("app", "app-0")),
+        None::<(&str, &str)>,
+        Some(k8s::policy::server::ProxyProtocol::Http1),
+    );
+    let rl = mk_ratelimit(
+        "ns-0",
+        "rl-0",
+        Some(k8s::policy::Limit {
+            requests_per_second: 100,
+        }),
+        vec![],
+        "srv-8080",
+    );
+
+    test.index.write().apply(srv.clone());
+    test.index.write().apply(rl);
+    // Deleting the last Server in a podless namespace must not drop the
+    // namespace while HttpLocalRateLimitPolicies remain indexed.
+    <Index as IndexNamespacedResource<k8s::policy::Server>>::delete(
+        &mut test.index.write(),
+        "ns-0".into(),
+        "srv-8080".into(),
+    );
+    test.index.write().apply(srv);
+    let mut pod = mk_pod("ns-0", "pod-0", Some(("container-0", None)));
+    pod.labels_mut().insert("app".into(), "app-0".into());
+    test.index.write().apply(pod);
+    let rx = test
+        .index
+        .write()
+        .pod_server_rx("ns-0", "pod-0", 8080.try_into().unwrap())
+        .unwrap();
+    assert!(rx.borrow().ratelimit.is_some());
+}
+
 fn mk_ratelimit(
     ns: impl ToString,
     name: impl ToString,
