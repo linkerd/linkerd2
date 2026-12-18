@@ -43,6 +43,18 @@ func TestPublicAddressToString(t *testing.T) {
 			expected: "[::c0a8:0:0:0:1]:1234",
 		},
 		{
+			name: "ipv4 zero address",
+			addr: &l5dNetPb.TcpAddress{
+				Ip: &l5dNetPb.IPAddress{
+					Ip: &l5dNetPb.IPAddress_Ipv4{
+						Ipv4: 0,
+					},
+				},
+				Port: 1234,
+			},
+			expected: "0.0.0.0:1234",
+		},
+		{
 			name:     "nil",
 			addr:     nil,
 			expected: ":0",
@@ -98,6 +110,15 @@ func TestPublicIPToString(t *testing.T) {
 				},
 			},
 			expected: "::c0a8:0:0:0:1",
+		},
+		{
+			name: "ipv4 zero address",
+			addr: &l5dNetPb.IPAddress{
+				Ip: &l5dNetPb.IPAddress_Ipv4{
+					Ipv4: 0,
+				},
+			},
+			expected: "0.0.0.0",
 		},
 		{
 			name:     "nil",

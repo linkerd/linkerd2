@@ -35,7 +35,7 @@ func PublicIPToString(ip *l5dNetPb.IPAddress) string {
 		binary.BigEndian.PutUint64(b[:8], ip.GetIpv6().GetFirst())
 		binary.BigEndian.PutUint64(b[8:], ip.GetIpv6().GetLast())
 		netIP = net.IP(b)
-	} else if ip.GetIpv4() != 0 {
+	} else if _, ok := ip.GetIp().(*l5dNetPb.IPAddress_Ipv4); ok {
 		netIP = decodeIPv4ToNetIP(ip.GetIpv4())
 	}
 	if netIP == nil {
