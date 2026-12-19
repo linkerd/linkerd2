@@ -233,6 +233,11 @@ const (
 	// to always require identity on inbound ports
 	ProxyRequireIdentityOnInboundPortsAnnotation = ProxyConfigAnnotationsPrefix + "/proxy-require-identity-inbound-ports"
 
+	// ProxyProtocolV2InboundPortsAnnotation can be used to configure the proxy to
+	// send a PROXY protocol v2 header to the application on these inbound ports.
+	// These ports must also be opaque.
+	ProxyProtocolV2InboundPortsAnnotation = ProxyConfigAnnotationsPrefix + "/proxy-protocol-v2-inbound-ports"
+
 	// ProxyOutboundConnectTimeout can be used to configure the outbound TCP connection
 	// timeout in the proxy
 	ProxyEnableHostnameLabels = ProxyConfigAnnotationsPrefix + "/proxy-metrics-hostname-labels"

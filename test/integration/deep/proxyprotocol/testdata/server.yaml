@@ -1,0 +1,71 @@
+# nginx returns the client address and identity TLV from the PROXY protocol
+# header. Port 8081 is not opaque, so the proxy refuses it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: server-config
+data:
+  default.conf: |
+    server {
+      listen 8080 proxy_protocol;
+      listen [::]:8080 proxy_protocol;
+      default_type text/plain;
+      return 200 "address=$proxy_protocol_addr identity=$proxy_protocol_tlv_0xED\n";
+    }
+    server {
+      listen 8081;
+      listen [::]:8081;
+      default_type text/plain;
+      return 200 "not opaque\n";
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: server
+  template:
+    metadata:
+      labels:
+        app: server
+      annotations:
+        linkerd.io/inject: enabled
+        config.linkerd.io/opaque-ports: "8080"
+        config.linkerd.io/proxy-protocol-v2-inbound-ports: "8080,8081"
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:alpine
+        ports:
+        - name: opaque
+          containerPort: 8080
+        - name: http
+          containerPort: 8081
+        volumeMounts:
+        - name: config
+          mountPath: /etc/nginx/conf.d
+      volumes:
+      - name: config
+        configMap:
+          name: server-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server
+  annotations:
+    config.linkerd.io/opaque-ports: "8080"
+spec:
+  selector:
+    app: server
+  ports:
+  - name: opaque
+    port: 8080
+    targetPort: 8080
+  - name: http
+    port: 8081
+    targetPort: 8081

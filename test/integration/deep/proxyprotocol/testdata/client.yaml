@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meshed-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meshed-client
+  template:
+    metadata:
+      labels:
+        app: meshed-client
+      annotations:
+        linkerd.io/inject: enabled
+    spec:
+      containers:
+      - name: curl
+        image: curlimages/curl
+        command: ["sh", "-c", "--"]
+        args: ["sleep infinity"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unmeshed-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: unmeshed-client
+  template:
+    metadata:
+      labels:
+        app: unmeshed-client
+    spec:
+      containers:
+      - name: curl
+        image: curlimages/curl
+        command: ["sh", "-c", "--"]
+        args: ["sleep infinity"]
