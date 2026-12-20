@@ -67,10 +67,10 @@
     eslint-visitor-keys "^2.1.0"
     semver "^6.3.1"
 
-"@babel/eslint-plugin@7.29.7":
-  version "7.29.7"
-  resolved "https://registry.yarnpkg.com/@babel/eslint-plugin/-/eslint-plugin-7.29.7.tgz#d6ef209a2e12dbf86d8321549842a6512e32bc5d"
-  integrity sha512-9qag/N0IHYLNf0nCNvHctNGBpoY4Idr7JkPeYUf2p5J9UpvHpd+Xx6VGjHDhJKmueVBa4/cq6MPl3uxj6/8knw==
+"@babel/eslint-plugin@7.29.17":
+  version "7.29.17"
+  resolved "https://registry.yarnpkg.com/@babel/eslint-plugin/-/eslint-plugin-7.29.17.tgz#7c138c2909a06afc60ec099a2f0b4c6eb454c29e"
+  integrity sha512-rg7KfJ3IemMZV4o3hjkymgx2MLLTg8iLu/FEr0kvBD0NCCNL6rJP7YxjBCQbecJ+ulgZY0i3jfbIS1LpIJObgA==
   dependencies:
     eslint-rule-composer "^0.3.0"
 
