@@ -93,12 +93,17 @@ func (pw *ProfileWatcher) Unsubscribe(id ProfileID, listener ProfileUpdateListen
 	publisher, ok := pw.getProfilePublisher(id)
 	if !ok {
 		pw.log.Errorf("cannot unsubscribe from unknown service [%s]", id)
+		return
 	}
 	publisher.unsubscribe(listener)
 }
 
 func (pw *ProfileWatcher) addProfile(obj interface{}) {
-	profile := obj.(*sp.ServiceProfile)
+	profile, ok := obj.(*sp.ServiceProfile)
+	if !ok {
+		pw.log.Errorf("object passed to addProfile is not a ServiceProfile %#v", obj)
+		return
+	}
 	id := ProfileID{
 		Namespace: profile.Namespace,
 		Name:      profile.Name,
@@ -114,8 +119,12 @@ func (pw *ProfileWatcher) addProfile(obj interface{}) {
 }
 
 func (pw *ProfileWatcher) updateProfile(old interface{}, new interface{}) {
-	oldProfile := old.(*sp.ServiceProfile)
-	newProfile := new.(*sp.ServiceProfile)
+	oldProfile, oldOK := old.(*sp.ServiceProfile)
+	newProfile, newOK := new.(*sp.ServiceProfile)
+	if !oldOK || !newOK {
+		pw.log.Errorf("object passed to updateProfile is not a ServiceProfile: old=%#v new=%#v", old, new)
+		return
+	}
 
 	oldUpdated := latestUpdated(oldProfile.ManagedFields)
 	updated := latestUpdated(newProfile.ManagedFields)
