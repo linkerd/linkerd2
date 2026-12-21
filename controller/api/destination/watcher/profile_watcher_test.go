@@ -157,3 +157,31 @@ func TestProfileWatcherDeletes(t *testing.T) {
 		})
 	}
 }
+
+func TestProfileWatcherUnsubscribe(t *testing.T) {
+	k8sAPI, err := k8s.NewFakeAPI()
+	if err != nil {
+		t.Fatalf("NewFakeAPI returned an error: %s", err)
+	}
+
+	watcher, err := NewProfileWatcher(k8sAPI, logging.WithField("test", t.Name()))
+	if err != nil {
+		t.Fatalf("can't create profile watcher: %s", err)
+	}
+	k8sAPI.Sync(nil)
+
+	listener := NewBufferingProfileListener()
+
+	t.Run("unsubscribe from the previously subscribed profile", func(t *testing.T) {
+		profile := ProfileID{Name: "known.ns.svc.cluster.local", Namespace: "ns"}
+		if err := watcher.Subscribe(profile, listener); err != nil {
+			t.Fatalf("Subscribe returned an error: %s", err)
+		}
+
+		watcher.Unsubscribe(profile, listener)
+	})
+
+	t.Run("unsubscribe profile that was never subscribed to", func(t *testing.T) {
+		watcher.Unsubscribe(ProfileID{Name: "unknown.ns.svc.cluster.local", Namespace: "ns"}, listener)
+	})
+}

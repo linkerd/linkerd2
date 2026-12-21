@@ -2069,6 +2069,7 @@ status:
 		objectToDelete   interface{}
 		deletingServices bool
 		hasSliceAccess   bool
+		expectRemoved    []string
 	}{
 		{
 			serviceType:    "can delete an EndpointSlice",
@@ -2077,14 +2078,16 @@ status:
 			port:           8989,
 			objectToDelete: createTestEndpointSlice(consts.PodKind),
 			hasSliceAccess: true,
+			expectRemoved:  []string{"172.17.0.12:8989"},
 		},
 		{
 			serviceType:    "can delete an EndpointSlice when wrapped in a DeletedFinalStateUnknown",
 			k8sConfigs:     k8sConfigsWithES,
 			id:             ServiceID{Name: "name1", Namespace: "ns"},
 			port:           8989,
-			objectToDelete: createTestEndpointSlice(consts.PodKind),
+			objectToDelete: cache.DeletedFinalStateUnknown{Key: "ns/name1-del", Obj: createTestEndpointSlice(consts.PodKind)},
 			hasSliceAccess: true,
+			expectRemoved:  []string{"172.17.0.12:8989"},
 		},
 		{
 			serviceType:    "can delete an EndpointSlice when there are multiple ones",
@@ -2093,6 +2096,19 @@ status:
 			port:           8989,
 			objectToDelete: createTestEndpointSlice(consts.PodKind),
 			hasSliceAccess: true,
+			expectRemoved:  []string{"172.17.0.12:8989"},
+		},
+		{
+			serviceType: "does not crash on a tombstone holding a nil EndpointSlice",
+			k8sConfigs:  k8sConfigsWithES,
+			id:          ServiceID{Name: "name1", Namespace: "ns"},
+			port:        8989,
+			objectToDelete: cache.DeletedFinalStateUnknown{
+				Key: "ns/name1-del",
+				Obj: (*dv1.EndpointSlice)(nil),
+			},
+			hasSliceAccess: true,
+			expectRemoved:  []string{},
 		},
 	} {
 		tt := tt // pin
@@ -2124,7 +2140,7 @@ status:
 
 			watcher.deleteEndpointSlice(tt.objectToDelete)
 
-			listener.ExpectRemoved([]string{"172.17.0.12:8989"}, t)
+			listener.ExpectRemoved(tt.expectRemoved, t)
 		})
 	}
 }
