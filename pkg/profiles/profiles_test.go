@@ -3,12 +3,17 @@ package profiles
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
 type spExp struct {
 	err error
-	sp  string
+	// errContains matches the error by substring rather than by exact text.
+	// It is used for the expectations whose message is produced by
+	// encoding/json, whose wording is not stable across Go releases.
+	errContains []string
+	sp          string
 }
 
 func TestValidate(t *testing.T) {
@@ -300,7 +305,10 @@ spec:
               min: 1`,
 		},
 		{
-			err: errors.New("failed to validate ServiceProfile: error unmarshaling JSON: while decoding JSON: json: cannot unmarshal bool into Go struct field Range.spec.routes.responseClasses.condition.all.not.status.min of type uint32"),
+			errContains: []string{
+				"failed to validate ServiceProfile: error unmarshaling JSON: while decoding JSON: json: cannot unmarshal bool into Go struct field",
+				".not.status.min of type uint32",
+			},
 			sp: `apiVersion: linkerd.io/v1alpha2
 kind: ServiceProfile
 metadata:
@@ -379,7 +387,10 @@ spec:
       pathRegex: /route-1`,
 		},
 		{
-			err: errors.New("failed to validate ServiceProfile: error unmarshaling JSON: while decoding JSON: json: cannot unmarshal number -5 into Go struct field RetryBudget.spec.retryBudget.minRetriesPerSecond of type uint32"),
+			errContains: []string{
+				"failed to validate ServiceProfile: error unmarshaling JSON: while decoding JSON: json: cannot unmarshal number -5 into Go struct field",
+				".spec.retryBudget.minRetriesPerSecond of type uint32",
+			},
 			sp: `apiVersion: linkerd.io/v1alpha2
 kind: ServiceProfile
 metadata:
@@ -533,6 +544,19 @@ spec:
 		exp := exp // pin
 		t.Run(fmt.Sprintf("%d", id), func(t *testing.T) {
 			err := Validate([]byte(exp.sp))
+
+			if len(exp.errContains) > 0 {
+				if err == nil {
+					t.Fatalf("Expected an error containing %q, got none", exp.errContains)
+				}
+				for _, want := range exp.errContains {
+					if !strings.Contains(err.Error(), want) {
+						t.Fatalf("Expected error to contain %q, got: %s", want, err)
+					}
+				}
+				return
+			}
+
 			if err != nil || exp.err != nil {
 				if (err == nil && exp.err != nil) ||
 					(err != nil && exp.err == nil) ||
