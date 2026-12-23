@@ -13,6 +13,11 @@ import (
 	logging "github.com/sirupsen/logrus"
 )
 
+// minProbeTickerPeriod is the shortest probe period the mirror runs on. It
+// matches the Kubernetes minimum for probe periodSeconds:
+// https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#Probe
+const minProbeTickerPeriod = time.Second
+
 // ProbeWorker is responsible for monitoring gateways using a probe specification
 type ProbeWorker struct {
 	localGatewayName string
@@ -75,6 +80,8 @@ func (pw *ProbeWorker) run() {
 		pw.log.Errorf("could not parse probe period: %s", err)
 		return
 	}
+	// Bound how often the gateway is probed.
+	probeTickerPeriod = max(probeTickerPeriod, minProbeTickerPeriod)
 	maxJitter := probeTickerPeriod / 10 // max jitter is 10% of period
 	probeTicker := NewTicker(probeTickerPeriod, maxJitter)
 	defer probeTicker.Stop()
