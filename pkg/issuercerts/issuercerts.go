@@ -136,8 +136,8 @@ func CheckExpiringSoon(cert *x509.Certificate) error {
 
 // CheckIssuerCertAlgoRequirements ensures the certificate respects with the constraints
 // we have posed on the public key and signature algorithms. Issuer certificates must
-// use an ECDSA P-256 public key, signed with one of the signature algorithms the
-// proxy verifies.
+// use an ECDSA P-256 or P-384 public key, signed with one of the signature algorithms
+// the proxy verifies.
 func CheckIssuerCertAlgoRequirements(cert *x509.Certificate) error {
 	if cert.PublicKeyAlgorithm == x509.ECDSA {
 		err := checkECDSACertRequirements(cert)
@@ -190,8 +190,9 @@ func checkECDSACertRequirements(cert *x509.Certificate) error {
 	if !ok {
 		return fmt.Errorf("expected ecdsa.PublicKey but got something %v", cert.PublicKey)
 	}
-	if k.Params().BitSize != 256 {
-		return fmt.Errorf("must use P-256 curve for public key, instead P-%d was used", k.Params().BitSize)
+	// The proxy verifies P-384 keys too, and cert-manager v1.22 defaults ECDSA keys to P-384.
+	if bits := k.Params().BitSize; bits != 256 && bits != 384 {
+		return fmt.Errorf("must use P-256 or P-384 curve for public key, instead P-%d was used", bits)
 	}
 	if !isSupportedSignatureAlgorithm(cert.SignatureAlgorithm) {
 		return fmt.Errorf("must be signed with ECDSA or RSA using SHA-256, SHA-384 or SHA-512, instead %s was used", cert.SignatureAlgorithm)
