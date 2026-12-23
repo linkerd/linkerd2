@@ -165,12 +165,17 @@ func (pw *ProbeWorker) doProbe() error {
 	if err != nil {
 		return fmt.Errorf("problem connecting with gateway: %w", err)
 	}
+	// Close the body on every path out of this function. Returning without
+	// closing it keeps the connection out of the transport's idle pool, and
+	// probes repeat on a ticker for as long as the gateway stays unhealthy.
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			pw.log.Warnf("Failed to close response body %s", err)
+		}
+	}()
+
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("gateway returned unexpected status %d", resp.StatusCode)
-	}
-
-	if err := resp.Body.Close(); err != nil {
-		pw.log.Warnf("Failed to close response body %s", err)
 	}
 
 	return nil
