@@ -23,6 +23,16 @@ func (s *grpcServer) Authz(ctx context.Context, req *pb.AuthzRequest) (*pb.Authz
 		}, nil
 	}
 
+	if err := s.validateTimeWindow(ctx, req.TimeWindow); err != nil {
+		return &pb.AuthzResponse{
+			Response: &pb.AuthzResponse_Error{
+				Error: &pb.ResourceError{
+					Error: fmt.Sprintf("invalid time window: %s", err),
+				},
+			},
+		}, nil
+	}
+
 	labels := prometheus.QueryLabels(req.GetResource())
 	reqLabels := labels.Merge(model.LabelSet{
 		"direction": model.LabelValue("inbound"),

@@ -18,6 +18,10 @@ const (
 )
 
 func (s *grpcServer) Gateways(ctx context.Context, req *pb.GatewaysRequest) (*pb.GatewaysResponse, error) {
+	if err := s.validateTimeWindow(ctx, req.TimeWindow); err != nil {
+		return nil, fmt.Errorf("invalid time window: %w", err)
+	}
+
 	array := []*pb.GatewaysTable_Row{}
 	metrics, err := s.getGatewaysMetrics(ctx, req, req.TimeWindow)
 
