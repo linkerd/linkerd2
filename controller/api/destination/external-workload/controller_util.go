@@ -15,12 +15,12 @@ func (ec *EndpointsController) getServicesToUpdateOnExternalWorkloadChange(old, 
 	oldEw, oldEwOk := old.(*ewv1beta1.ExternalWorkload)
 
 	if !oldEwOk {
-		ec.log.Errorf("Expected (cur) to be an EndpointSlice in getServicesToUpdateOnExternalWorkloadChange(), got type: %T", cur)
+		ec.log.Errorf("Expected (old) to be an ExternalWorkload in getServicesToUpdateOnExternalWorkloadChange(), got type: %T", old)
 		return sets.Set[string]{}
 	}
 
 	if !newEwOk {
-		ec.log.Errorf("Expected (old) to be an EndpointSlice in getServicesToUpdateOnExternalWorkloadChange(), got type: %T", old)
+		ec.log.Errorf("Expected (cur) to be an ExternalWorkload in getServicesToUpdateOnExternalWorkloadChange(), got type: %T", cur)
 		return sets.Set[string]{}
 	}
 
@@ -32,7 +32,7 @@ func (ec *EndpointsController) getServicesToUpdateOnExternalWorkloadChange(old, 
 
 	ewChanged, labelsChanged := ewEndpointsChanged(oldEw, newEw)
 	if !ewChanged && !labelsChanged {
-		ec.log.Errorf("skipping update; nothing has changed between old rv %s and new rv %s", oldEw.ResourceVersion, newEw.ResourceVersion)
+		ec.log.Debugf("skipping update; nothing has changed between old rv %s and new rv %s", oldEw.ResourceVersion, newEw.ResourceVersion)
 		return sets.Set[string]{}
 	}
 
