@@ -1412,3 +1412,62 @@ func standardSyncService(t *testing.T, esController *endpointSliceController, na
 		t.Error("Expected no error syncing service")
 	}
 }
+
+// onServiceUpdate is registered as the Service informer's DeleteFunc. When the
+// informer's watch is interrupted and an object's final state is missed, the
+// delete event carries a cache.DeletedFinalStateUnknown tombstone instead of
+// the Service itself. The handler has to resolve a key from the tombstone too,
+// otherwise the deletion is dropped and the Service's EndpointSlices are never
+// cleaned up.
+func TestOnServiceUpdateHandlesTombstone(t *testing.T) {
+	svc := &v1.Service{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "svc-1",
+			Namespace: "ns",
+		},
+		Spec: v1.ServiceSpec{
+			Selector: map[string]string{"foo": "bar"},
+			Ports:    []v1.ServicePort{{Port: 80}},
+		},
+	}
+
+	for _, tc := range []struct {
+		name string
+		obj  interface{}
+		want []string
+	}{
+		{
+			name: "service",
+			obj:  svc,
+			want: []string{"ns/svc-1"},
+		},
+		{
+			name: "service wrapped in a DeletedFinalStateUnknown",
+			obj:  cache.DeletedFinalStateUnknown{Key: "ns/svc-1", Obj: svc},
+			want: []string{"ns/svc-1"},
+		},
+		{
+			name: "kube-system service wrapped in a DeletedFinalStateUnknown is skipped",
+			obj:  cache.DeletedFinalStateUnknown{Key: "kube-system/svc-1", Obj: svc},
+			want: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, ec := newController(t)
+			defer ec.queue.ShutDown()
+
+			ec.onServiceUpdate(tc.obj)
+
+			var got []string
+			for ec.queue.Len() > 0 {
+				key, _ := ec.queue.Get()
+				got = append(got, key)
+				ec.queue.Done(key)
+			}
+
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("expected queued keys %v, got %v", tc.want, got)
+			}
+		})
+	}
+}
