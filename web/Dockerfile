@@ -24,7 +24,7 @@ RUN ./bin/web setup install --frozen-lockfile
 # build frontend assets
 # set the env to production *after* yarn has done an install, to make sure all
 # libraries required for building are included.
-ENV NODE_ENV production
+ENV NODE_ENV=production
 COPY web/app ./web/app
 RUN ./bin/web build
 

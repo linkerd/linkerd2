@@ -157,17 +157,18 @@ policy-test-cleanup:
     @while [ $({{ _kubectl }} get ns --selector='linkerd-policy-test' -o json |jq '.items | length') != "0" ]; do sleep 1 ; done
 
 policy-test-deps-pull:
-    docker pull -q docker.io/chainguard/kubectl:latest-dev
-    docker pull -q docker.io/curlimages/curl:latest
-    docker pull -q ghcr.io/olix0r/hokay:latest
+    docker pull -q --platform='linux/{{ docker-arch }}' docker.io/chainguard/kubectl:latest-dev
+    docker pull -q --platform='linux/{{ docker-arch }}' docker.io/curlimages/curl:latest
+    docker pull -q --platform='linux/{{ docker-arch }}' docker.io/fortio/fortio:latest
+    docker pull -q --platform='linux/{{ docker-arch }}' ghcr.io/olix0r/hokay:latest
 
 # Load all images into the test cluster.
 policy-test-deps-load: _k3d-init policy-test-deps-pull
-    for i in {1..3} ; do {{ _k3d-load }} \
+    {{ _k3d-load }} \
         chainguard/kubectl:latest-dev \
         curlimages/curl:latest \
         fortio/fortio:latest \
-        ghcr.io/olix0r/hokay:latest && exit || sleep 1 ; done
+        ghcr.io/olix0r/hokay:latest
 
 ##
 ## Test cluster
@@ -195,7 +196,24 @@ _k3d-flags := "--no-lb --k3s-arg --disable='gateway-api-crd,local-storage,traefi
 _context := "--context=k3d-" + k3d-name
 _kubectl := "kubectl " + _context
 
-_k3d-load := "k3d image import --mode=direct --cluster=" + k3d-name
+_k3d-load := just_executable() + " k3d-name='" + k3d-name + "' _k3d-import 'linux/" + docker-arch + "'"
+
+# Import images into k3d via a single-platform tarball, which works across Docker providers.
+# The import is flaky, so it is retried.
+_k3d-import platform +images:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    docker save --platform='{{ platform }}' -o "$tmp/images.tar" {{ images }}
+    for i in {1..3} ; do
+        if k3d image import --mode=direct --cluster='{{ k3d-name }}' "$tmp/images.tar" ; then
+            exit 0
+        fi
+        echo "k3d image import failed (attempt $i of 3)" >&2
+        sleep 1
+    done
+    exit 1
 
 # Run kubectl with the test cluster context.
 k *flags:
@@ -275,16 +293,20 @@ _test-id := choose('5', HEX)
 # The docker image tag.
 linkerd-tag := `bin/root-tag`
 
-docker-arch := ''
+# The architecture name to use for packages. Either 'amd64' or 'arm64'.
+# Defaults to the host's architecture; override with `just docker-arch=... <recipe>`.
+docker-arch := if arch() == "x86_64" { "amd64" \
+    } else if arch() == "aarch64" { "arm64" \
+    } else { error("unsupported architecture: " + arch()) }
 
 _pause-load: _k3d-init
     #!/usr/bin/env bash
     set -euo pipefail
     img="$(yq .gateway.pauseImage multicluster/charts/linkerd-multicluster/values.yaml)"
     if [ -z "$(docker image ls -q "$img")" ]; then
-       docker pull -q "$img"
+       docker pull -q --platform='linux/{{ docker-arch }}' "$img"
     fi
-    for i in {1..3} ; do {{ _k3d-load }} "$img" && exit || sleep 1 ; done
+    {{ _k3d-load }} "$img"
 
 ##
 ## Linkerd CLI
@@ -296,6 +318,19 @@ _linkerd := linkerd-exec + " " + _context
 
 controller-image := DOCKER_REGISTRY + "/controller"
 proxy-image := DOCKER_REGISTRY + "/proxy"
+
+# The proxy image tag. Override it with `proxy-image` to run a proxy image that is already in the
+# local docker store.
+proxy-tag := linkerd-tag
+
+# Overrides that point linkerd at the locally-built test images.
+_linkerd-image-flags := "\
+    --set=imagePullPolicy=Never \
+    --set=controllerImage=" + controller-image + " \
+    --set=linkerdVersion=" + linkerd-tag + " \
+    --set=proxy.image.name=" + proxy-image + " \
+    --set=proxy.image.version=" + proxy-tag + "\
+"
 
 # When GATEWAY_API_VERSION is 'linkerd' we use the CLI's vendored gateway API
 # CRDs. Otherwise, we install the CRDs from the upstream release.
@@ -339,64 +374,101 @@ linkerd-crds-install: _k3d-init
 
 # Install linkerd on the test cluster using test images.
 linkerd-install *args='': linkerd-load linkerd-crds-install && _linkerd-ready
-    {{ _linkerd }} install \
-            --set='imagePullPolicy=Never' \
-            --set='controllerImage={{ controller-image }}' \
-            --set='linkerdVersion={{ linkerd-tag }}' \
-            --set='proxy.image.name={{ proxy-image }}' \
-            --set='proxy.image.version={{ linkerd-tag }}' \
-            {{ args }} \
+    {{ _linkerd }} install {{ _linkerd-image-flags }} {{ args }} \
         | {{ _kubectl }} apply -f -
+    {{ _kubectl }} annotate namespace default linkerd.io/inject=enabled --overwrite
 
 # Wait for all test namespaces to be removed before uninstalling linkerd from the cluster.
 linkerd-uninstall:
     {{ _linkerd }} uninstall \
         | {{ _kubectl }} delete -f -
+    {{ _kubectl }} annotate namespace default linkerd.io/inject-
 
 linkerd-load: _linkerd-images _k3d-init
-    for i in {1..3} ; do {{ _k3d-load }} \
+    {{ _k3d-load }} \
         '{{ controller-image }}:{{ linkerd-tag }}' \
-        '{{ proxy-image }}:{{ linkerd-tag }}' \
-        && exit || sleep 1 ; done
+        '{{ proxy-image }}:{{ proxy-tag }}'
+
+# Fail unless the test cluster exists and has linkerd installed.
+_linkerd-installed:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! k3d cluster list '{{ k3d-name }}' >/dev/null 2>&1 ; then
+        echo "error: test cluster '{{ k3d-name }}' does not exist; run 'just linkerd-install'" >&2
+        exit 1
+    fi
+    k3d kubeconfig merge '{{ k3d-name }}' \
+        --kubeconfig-merge-default \
+        --kubeconfig-switch-context=false \
+        >/dev/null
+    if ! {{ _kubectl }} get ns linkerd >/dev/null 2>&1 ; then
+        echo "error: linkerd is not installed on the test cluster; run 'just linkerd-install'" >&2
+        exit 1
+    fi
+
+# Rebuild the controller and proxy images and roll them out to the test cluster.
+linkerd-reload: _linkerd-installed linkerd-build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ _k3d-load }} \
+        '{{ controller-image }}:{{ linkerd-tag }}' \
+        '{{ proxy-image }}:{{ proxy-tag }}'
+    {{ _linkerd }} upgrade {{ _linkerd-image-flags }} \
+        | {{ _kubectl }} apply -f -
+    # Uncommitted changes don't change the image tag, so restart explicitly.
+    {{ _kubectl }} --namespace=linkerd rollout restart deploy
+    # Old proxy-injector pods would still inject the previous proxy image.
+    {{ _kubectl }} --namespace=linkerd rollout status deploy --timeout=2m
+    namespaces=$({{ _kubectl }} get namespace --output=json \
+        | jq -r '.items[] | select(.metadata.annotations["linkerd.io/inject"] == "enabled") | .metadata.name')
+    for ns in $namespaces ; do
+        if [ -z "$({{ _kubectl }} --namespace="$ns" get deploy --output=name)" ] ; then
+            continue
+        fi
+        {{ _kubectl }} --namespace="$ns" rollout restart deploy
+        {{ _kubectl }} --namespace="$ns" rollout status deploy --timeout=2m
+    done
 
 linkerd-load-cni:
-    docker pull -q $({{ _cni-plugin-image-cmd }})
+    docker pull -q --platform='linux/{{ docker-arch }}' $({{ _cni-plugin-image-cmd }})
     {{ _k3d-load }} $({{ _cni-plugin-image-cmd }})
 
 linkerd-build: _controller-build
-    TAG={{ linkerd-tag }} bin/docker-build-proxy
+    TAG={{ proxy-tag }} DOCKER_PLATFORM='linux/{{ docker-arch }}' bin/docker-build-proxy
 
 _linkerd-images:
     #!/usr/bin/env bash
     set -xeuo pipefail
     for img in \
         '{{ controller-image }}:{{ linkerd-tag }}' \
-        '{{ proxy-image }}:{{ linkerd-tag }}'
+        '{{ proxy-image }}:{{ proxy-tag }}'
     do
         if [ -z $(docker image ls -q "$img") ]; then
             # Build images if any one of the images is missing.
             exec {{ just_executable() }} \
+                docker-arch='{{ docker-arch }}' \
                 controller-image='{{ controller-image }}' \
                 linkerd-tag='{{ linkerd-tag }}' \
+                proxy-tag='{{ proxy-tag }}' \
                 linkerd-build
         fi
     done
 
-# Build the policy controller docker image for testing (on amd64).
+# Build the controller docker image for testing, for the `docker-arch` platform.
 _controller-build:
     docker buildx build . \
         --file='Dockerfile.controller' \
-        --platform={{ if docker-arch == '' { "amd64" } else { docker-arch} }} \
+        --platform='linux/{{ docker-arch }}' \
         --build-arg='build_type={{ rs-build-type }}' \
         --tag='{{ controller-image }}:{{ linkerd-tag }}' \
         --progress=plain \
         --load
 
 _linkerd-ready:
-    # Wait for the control plane deployments to be Available. They exist as soon as the install is
-    # applied, so unlike a pod selector this wait cannot fail early with "no matching resources".
-    if ! {{ _kubectl }} -n linkerd wait deploy -l linkerd.io/control-plane-component \
-            --for=condition=Available --timeout=2m ; then \
+    # Unlike condition=Available, which old pods still satisfy, this waits for an upgrade or
+    # restart to replace every pod.
+    if ! {{ _kubectl }} -n linkerd rollout status deploy -l linkerd.io/control-plane-component \
+            --timeout=2m ; then \
         {{ _kubectl }} describe deployments,pods --namespace=linkerd ; \
         exit 1 ; \
     fi
@@ -427,9 +499,11 @@ _linkerd-init: && _linkerd-ready
             k3d-servers='{{ k3d-servers }}' \
             k3d-network='{{ k3d-network }}' \
             _k3d-flags='{{ _k3d-flags }}' \
+            docker-arch='{{ docker-arch }}' \
             linkerd-tag='{{ linkerd-tag }}' \
             controller-image='{{ controller-image }}' \
             proxy-image='{{ proxy-image }}' \
+            proxy-tag='{{ proxy-tag }}' \
             linkerd-exec='{{ linkerd-exec }}' \
             linkerd-install
     fi
@@ -456,7 +530,7 @@ linkerd-viz-uninstall:
 _linkerd-viz-images:
     #!/usr/bin/env bash
     set -euo pipefail
-    docker pull -q $({{ _prometheus-image-cmd }})
+    docker pull -q --platform='linux/{{ docker-arch }}' $({{ _prometheus-image-cmd }})
     for img in \
         '{{ DOCKER_REGISTRY }}/metrics-api:{{ linkerd-tag }}' \
         '{{ DOCKER_REGISTRY }}/tap:{{ linkerd-tag }}' \
@@ -465,22 +539,23 @@ _linkerd-viz-images:
         if [ -z $(docker image ls -q "$img") ]; then
             echo "Missing image: $img" >&2
             exec {{ just_executable() }} \
+                docker-arch='{{ docker-arch }}' \
                 linkerd-tag='{{ linkerd-tag }}' \
                 linkerd-viz-build
         fi
     done
 
 linkerd-viz-load: _linkerd-viz-images _k3d-init
-    for i in {1..3} ; do {{ _k3d-load }} \
+    {{ _k3d-load }} \
         {{ DOCKER_REGISTRY }}/metrics-api:{{ linkerd-tag }} \
         {{ DOCKER_REGISTRY }}/tap:{{ linkerd-tag }} \
         {{ DOCKER_REGISTRY }}/web:{{ linkerd-tag }} \
-        $({{ _prometheus-image-cmd }}) && exit || sleep 1 ; done
+        $({{ _prometheus-image-cmd }})
 
 linkerd-viz-build:
-    TAG={{ linkerd-tag }} bin/docker-build-metrics-api
-    TAG={{ linkerd-tag }} bin/docker-build-tap
-    TAG={{ linkerd-tag }} bin/docker-build-web
+    TAG={{ linkerd-tag }} DOCKER_PLATFORM='linux/{{ docker-arch }}' bin/docker-build-metrics-api
+    TAG={{ linkerd-tag }} DOCKER_PLATFORM='linux/{{ docker-arch }}' bin/docker-build-tap
+    TAG={{ linkerd-tag }} DOCKER_PLATFORM='linux/{{ docker-arch }}' bin/docker-build-web
 
 _linkerd-viz-ready:
     {{ _kubectl }} wait pod --for=condition=ready \
@@ -532,8 +607,10 @@ mc-target-load:
         k3d-servers='{{ k3d-servers }}' \
         k3d-network='{{ k3d-network }}' \
         _k3d-flags='{{ _mc-target-k3d-flags }}' \
+        docker-arch='{{ docker-arch }}' \
         controller-image='{{ controller-image }}' \
         proxy-image='{{ proxy-image }}' \
+        proxy-tag='{{ proxy-tag }}' \
         linkerd-exec='{{ linkerd-exec }}' \
         linkerd-tag='{{ linkerd-tag }}' \
         _pause-load \
