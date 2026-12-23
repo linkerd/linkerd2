@@ -2,10 +2,16 @@ package healthcheck
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
@@ -2275,6 +2281,87 @@ func TestLinkerdIdentityCheckCertConfig(t *testing.T) {
 			fakeSecret = getFakeSecret(testCase.tlsSecretScheme, issuerData)
 		}
 		runIdentityCheckTestCase(context.Background(), t, id, testCase.checkDescription, "certificate config is valid", fakeConfigMap, fakeSecret, testCase.expectedOutput)
+	}
+}
+
+// createECDSAIssuerData returns a self-signed issuer on the given curve that
+// is also the only trust anchor. Go signs it with the hash that matches the
+// curve, as cert-manager does.
+func createECDSAIssuerData(t *testing.T, curve elliptic.Curve) *issuercerts.IssuerCertData {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	if err != nil {
+		t.Fatalf("failed to generate ECDSA key: %v", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "identity.linkerd.cluster.local"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().AddDate(1, 0, 0),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("failed to create certificate: %v", err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatalf("failed to parse certificate: %v", err)
+	}
+	keyPEM, err := tls.EncodePrivateKeyPEM(key)
+	if err != nil {
+		t.Fatalf("failed to encode key: %v", err)
+	}
+	crtPEM := tls.EncodeCertificatesPEM(cert)
+	return &issuercerts.IssuerCertData{
+		TrustAnchors: crtPEM,
+		IssuerCrt:    crtPEM,
+		IssuerKey:    string(keyPEM),
+	}
+}
+
+func TestLinkerdIdentityCheckCertAlgorithms(t *testing.T) {
+	const (
+		anchorCheck = "trust anchors are using supported crypto algorithm"
+		issuerCheck = "issuer cert is using supported crypto algorithm"
+	)
+	for id, testCase := range []struct {
+		checkDescription string
+		checkerToTest    string
+		curve            elliptic.Curve
+		expectedOutput   []string
+	}{
+		{
+			checkDescription: "passes for a P-384 trust anchor",
+			checkerToTest:    anchorCheck,
+			curve:            elliptic.P384(),
+			expectedOutput:   []string{"linkerd-identity-test-cat " + anchorCheck},
+		},
+		{
+			checkDescription: "passes for a P-384 issuer cert",
+			checkerToTest:    issuerCheck,
+			curve:            elliptic.P384(),
+			expectedOutput:   []string{"linkerd-identity-test-cat " + issuerCheck},
+		},
+		{
+			checkDescription: "fails for a P-521 trust anchor",
+			checkerToTest:    anchorCheck,
+			curve:            elliptic.P521(),
+			expectedOutput:   []string{"linkerd-identity-test-cat " + anchorCheck + ": Invalid trustAnchors:\n\t* 1 identity.linkerd.cluster.local must use P-256 or P-384 curve for public key, instead P-521 was used"},
+		},
+		{
+			checkDescription: "fails for a P-521 issuer cert",
+			checkerToTest:    issuerCheck,
+			curve:            elliptic.P521(),
+			expectedOutput:   []string{"linkerd-identity-test-cat " + issuerCheck + ": issuer certificate must use P-256 or P-384 curve for public key, instead P-521 was used"},
+		},
+	} {
+		issuerData := createECDSAIssuerData(t, testCase.curve)
+		fakeConfigMap := getFakeConfigMap(k8s.IdentityIssuerSchemeLinkerd, issuerData)
+		fakeSecret := getFakeSecret(k8s.IdentityIssuerSchemeLinkerd, issuerData)
+		runIdentityCheckTestCase(context.Background(), t, id, testCase.checkDescription, testCase.checkerToTest, fakeConfigMap, fakeSecret, testCase.expectedOutput)
 	}
 }
 
