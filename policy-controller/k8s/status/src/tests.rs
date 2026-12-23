@@ -3,6 +3,7 @@ use linkerd_policy_controller_k8s_api::{self as k8s_core_api, gateway, policy as
 mod conflict;
 mod egress_network;
 mod ratelimit;
+mod reset;
 mod routes;
 
 /// The TLSRoute API version the tests index and patch through. The negotiated
