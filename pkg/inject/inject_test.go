@@ -630,3 +630,51 @@ func TestWholeCPUCores(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyAnnotationOverridesInvalidProxyPorts(t *testing.T) {
+	newValues := func() *l5dcharts.Values {
+		return &l5dcharts.Values{
+			Proxy: &l5dcharts.Proxy{
+				Image:   &l5dcharts.Image{},
+				Ports:   &l5dcharts.Ports{Admin: 4191, Control: 4190, Inbound: 4143, Outbound: 4140},
+				Metrics: &l5dcharts.ProxyMetrics{},
+			},
+			ProxyInit: &l5dcharts.ProxyInit{},
+		}
+	}
+
+	for _, tc := range []struct {
+		annotation string
+		value      string
+		port       func(*l5dcharts.Values) int32
+		expected   int32
+	}{
+		{k8s.ProxyControlPortAnnotation, "-1", func(v *l5dcharts.Values) int32 { return v.Proxy.Ports.Control }, 4190},
+		{k8s.ProxyControlPortAnnotation, "0", func(v *l5dcharts.Values) int32 { return v.Proxy.Ports.Control }, 4190},
+		{k8s.ProxyInboundPortAnnotation, "65536", func(v *l5dcharts.Values) int32 { return v.Proxy.Ports.Inbound }, 4143},
+		{k8s.ProxyAdminPortAnnotation, "99999", func(v *l5dcharts.Values) int32 { return v.Proxy.Ports.Admin }, 4191},
+		{k8s.ProxyOutboundPortAnnotation, "not-a-port", func(v *l5dcharts.Values) int32 { return v.Proxy.Ports.Outbound }, 4140},
+	} {
+		t.Run(tc.annotation+"="+tc.value, func(t *testing.T) {
+			values := newValues()
+			warnings := ApplyAnnotationOverrides(values, map[string]string{tc.annotation: tc.value}, nil, nil)
+			if got := tc.port(values); got != tc.expected {
+				t.Fatalf("expected invalid port to be ignored (default %d), got %d", tc.expected, got)
+			}
+			if len(warnings) != 1 {
+				t.Fatalf("expected exactly one warning, got %v", warnings)
+			}
+		})
+	}
+
+	t.Run("valid port is applied without warning", func(t *testing.T) {
+		values := newValues()
+		warnings := ApplyAnnotationOverrides(values, map[string]string{k8s.ProxyControlPortAnnotation: "4000"}, nil, nil)
+		if values.Proxy.Ports.Control != 4000 {
+			t.Fatalf("expected control port 4000, got %d", values.Proxy.Ports.Control)
+		}
+		if len(warnings) != 0 {
+			t.Fatalf("expected no warnings, got %v", warnings)
+		}
+	})
+}

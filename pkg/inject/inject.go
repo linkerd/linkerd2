@@ -298,32 +298,31 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		values.Proxy.Image.PullPolicy = override
 	}
 
-	if override, ok := annotations[k8s.ProxyControlPortAnnotation]; ok {
-		controlPort, err := strconv.ParseInt(override, 10, 32)
-		if err == nil {
-			values.Proxy.Ports.Control = int32(controlPort)
+	for _, portOverride := range []struct {
+		annotation string
+		port       *int32
+	}{
+		{k8s.ProxyControlPortAnnotation, &values.Proxy.Ports.Control},
+		{k8s.ProxyInboundPortAnnotation, &values.Proxy.Ports.Inbound},
+		{k8s.ProxyAdminPortAnnotation, &values.Proxy.Ports.Admin},
+		{k8s.ProxyOutboundPortAnnotation, &values.Proxy.Ports.Outbound},
+	} {
+		override, ok := annotations[portOverride.annotation]
+		if !ok {
+			continue
 		}
-	}
-
-	if override, ok := annotations[k8s.ProxyInboundPortAnnotation]; ok {
-		inboundPort, err := strconv.ParseInt(override, 10, 32)
-		if err == nil {
-			values.Proxy.Ports.Inbound = int32(inboundPort)
+		// A proxy port must be a usable TCP port: 0 would bind an
+		// ephemeral port the rest of the mesh cannot reach, and values
+		// outside 1-65535 are rejected when the pod is created. Keep
+		// the configured default and warn, as for a non-numeric value.
+		port, err := util.ParsePort(override)
+		if err != nil || port == 0 {
+			warning := fmt.Sprintf("invalid port %q in annotation %q", override, portOverride.annotation)
+			log.Warn(warning)
+			warnings = append(warnings, warning)
+			continue
 		}
-	}
-
-	if override, ok := annotations[k8s.ProxyAdminPortAnnotation]; ok {
-		adminPort, err := strconv.ParseInt(override, 10, 32)
-		if err == nil {
-			values.Proxy.Ports.Admin = int32(adminPort)
-		}
-	}
-
-	if override, ok := annotations[k8s.ProxyOutboundPortAnnotation]; ok {
-		outboundPort, err := strconv.ParseInt(override, 10, 32)
-		if err == nil {
-			values.Proxy.Ports.Outbound = int32(outboundPort)
-		}
+		*portOverride.port = int32(port)
 	}
 
 	if override, ok := annotations[k8s.ProxyPodInboundPortsAnnotation]; ok {
