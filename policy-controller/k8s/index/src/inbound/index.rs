@@ -103,8 +103,9 @@ struct Pod {
 
     /// All known TCP server ports. This may be updated by
     /// `Namespace::reindex`--when a port is selected by a `Server`--or by
-    /// `Namespace::get_pod_server` when a client discovers a port that has no
+    /// `Index::pod_server_rx` when a client discovers a port that has no
     /// configured server (and i.e. uses the default policy).
+    /// Unwatched defaults are reclaimed on insert.
     port_servers: PortMap<WorkloadPortServer>,
 
     /// The pod's probe ports and their respective paths.
@@ -126,6 +127,45 @@ struct WorkloadPortServer {
 
     /// A sender used to broadcast workload port server updates.
     watch: watch::Sender<InboundServer>,
+}
+
+// === impl WorkloadPortServer ===
+
+impl WorkloadPortServer {
+    /// Whether no `Server` selects this port, so the default policy applies.
+    fn uses_default_policy(&self) -> bool {
+        self.name.is_none()
+    }
+
+    /// Whether this entry is still needed.
+    /// A `Server` entry is always needed. A default entry is needed while a receiver holds it.
+    fn is_in_use(&self) -> bool {
+        !self.uses_default_policy() || self.watch.receiver_count() > 0
+    }
+
+    /// Reclaims unwatched default policy ports, then fails if one more on `port` would exceed the limit.
+    fn apply_default_policy_limit(
+        port_servers: &mut PortMap<WorkloadPortServer>,
+        port: NonZeroU16,
+        config: &ClusterInfo,
+    ) -> Result<()> {
+        if !port_servers.contains_key(&port) {
+            // Unwatched defaults are reclaimed only on insert, so hits stay O(1).
+            port_servers.retain(|_, ps| ps.is_in_use());
+            // `Server` entries do not count toward the limit.
+            let default_policy_ports = port_servers
+                .values()
+                .filter(|ps| ps.uses_default_policy())
+                .count();
+            let max = config.max_default_ports_per_workload;
+            if default_policy_ports >= max.get() {
+                bail!(
+                    "workload has {default_policy_ports} default ports indexed, limit is {max} (--max-default-ports-per-workload)"
+                );
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Holds all external workload data for a single namespace
@@ -198,7 +238,8 @@ impl Index {
     /// Obtains a pod:port's server receiver.
     ///
     /// An error is returned if the pod is not found. If the port is not found,
-    /// a default is server is created.
+    /// a default server is created. That fails past
+    /// `ClusterInfo::max_default_ports_per_workload`.
     pub fn pod_server_rx(
         &mut self,
         namespace: &str,
@@ -210,21 +251,26 @@ impl Index {
             .by_ns
             .get_mut(namespace)
             .ok_or_else(|| anyhow::anyhow!("namespace not found: {namespace}"))?;
-        let pod = ns
+        match ns
             .pods
             .by_name
             .get_mut(pod)
-            .ok_or_else(|| anyhow::anyhow!("pod {pod}.{namespace} not found"))?;
-        Ok(pod
+            .ok_or_else(|| anyhow::anyhow!("pod {pod}.{namespace} not found"))?
             .port_server_or_default(port, &self.cluster_info)
-            .watch
-            .subscribe())
+        {
+            Ok(ps) => Ok(ps.watch.subscribe()),
+            Err(error) => {
+                tracing::warn!(ns = %namespace, %pod, %port, %error, "Inbound server lookup failed");
+                Err(error)
+            }
+        }
     }
 
     /// Obtains an external_workload:port's server receiver.
     ///
     /// An error is returned if the external workload is not found. If the port
-    /// is not found, a default server is created.
+    /// is not found, a default server is created. That fails past
+    /// `ClusterInfo::max_default_ports_per_workload`.
     pub fn external_workload_server_rx(
         &mut self,
         namespace: &str,
@@ -236,15 +282,19 @@ impl Index {
             .by_ns
             .get_mut(namespace)
             .ok_or_else(|| anyhow::anyhow!("namespace not found: {namespace}"))?;
-        let external_workload = ns
+        match ns
             .external_workloads
             .by_name
             .get_mut(workload)
-            .ok_or_else(|| anyhow::anyhow!("external workload {workload}.{namespace} not found"))?;
-        Ok(external_workload
+            .ok_or_else(|| anyhow::anyhow!("external workload {workload}.{namespace} not found"))?
             .port_server_or_default(port, &self.cluster_info)
-            .watch
-            .subscribe())
+        {
+            Ok(ps) => Ok(ps.watch.subscribe()),
+            Err(error) => {
+                tracing::warn!(ns = %namespace, %workload, %port, %error, "Inbound server lookup failed");
+                Err(error)
+            }
+        }
     }
 
     fn ns_with_reindex(&mut self, namespace: String, f: impl FnOnce(&mut Namespace) -> bool) {
@@ -1389,12 +1439,15 @@ impl Pod {
         }
     }
 
+    /// Returns the entry for `port`, inserting a default if no `Server` selects it.
     fn port_server_or_default(
         &mut self,
         port: NonZeroU16,
         config: &ClusterInfo,
-    ) -> &mut WorkloadPortServer {
-        match self.port_servers.entry(port) {
+    ) -> Result<&mut WorkloadPortServer> {
+        WorkloadPortServer::apply_default_policy_limit(&mut self.port_servers, port, config)?;
+
+        let ps = match self.port_servers.entry(port) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
                 let (watch, _) = watch::channel(PolicyIndex::default_inbound_server(
@@ -1409,7 +1462,8 @@ impl Pod {
                 ));
                 entry.insert(WorkloadPortServer { name: None, watch })
             }
-        }
+        };
+        Ok(ps)
     }
 }
 
@@ -1649,12 +1703,15 @@ impl ExternalWorkload {
         }
     }
 
+    /// Returns the entry for `port`, inserting a default if no `Server` selects it.
     fn port_server_or_default(
         &mut self,
         port: NonZeroU16,
         config: &ClusterInfo,
-    ) -> &mut WorkloadPortServer {
-        match self.port_servers.entry(port) {
+    ) -> Result<&mut WorkloadPortServer> {
+        WorkloadPortServer::apply_default_policy_limit(&mut self.port_servers, port, config)?;
+
+        let ps = match self.port_servers.entry(port) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
                 let (watch, _) = watch::channel(PolicyIndex::default_inbound_server(
@@ -1665,7 +1722,8 @@ impl ExternalWorkload {
                 ));
                 entry.insert(WorkloadPortServer { name: None, watch })
             }
-        }
+        };
+        Ok(ps)
     }
 }
 
