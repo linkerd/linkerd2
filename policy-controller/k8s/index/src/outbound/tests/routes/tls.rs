@@ -162,6 +162,48 @@ fn backend_egress_network() {
     }
 }
 
+#[test]
+fn update_that_fails_conversion_removes_route() {
+    let test = TestConfig::default();
+    test.index.write().apply(mk_service("ns", "apex", 8080));
+
+    let mut route = mk_route(
+        "ns",
+        "route",
+        8080,
+        "apex",
+        "apex",
+        super::BackendKind::Service,
+    );
+    test.index.write().apply(route.clone());
+
+    let mut rx = test
+        .index
+        .write()
+        .outbound_policy_rx(ResourceTarget {
+            name: "apex".to_string(),
+            namespace: "ns".to_string(),
+            port: 8080.try_into().unwrap(),
+            source_namespace: "ns".to_string(),
+            kind: Kind::Service,
+        })
+        .expect("apex.ns should exist");
+    let gknn = GroupKindNamespaceName {
+        group: gateway::TLSRoute::group(&()),
+        kind: gateway::TLSRoute::kind(&()),
+        namespace: "ns".into(),
+        name: "route".into(),
+    };
+    assert!(rx.borrow_and_update().tls_routes.contains_key(&gknn));
+
+    // A TLSRoute needs exactly one rule, so the conversion fails.
+    route.spec.rules.push(route.spec.rules[0].clone());
+    test.index.write().apply(route);
+
+    // The previous version of the route is no longer served.
+    assert!(!rx.borrow_and_update().tls_routes.contains_key(&gknn));
+}
+
 fn mk_route(
     ns: impl ToString,
     name: impl ToString,
