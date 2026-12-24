@@ -181,6 +181,16 @@ impl Expression {
             },
             (Operator::Exists, key, None) => labels.contains_key(key),
             (Operator::DoesNotExist, key, None) => !labels.contains_key(key),
+            // Kubernetes requires the values list to be empty for Exists and
+            // DoesNotExist, and serde deserializes an explicit `values: []` to
+            // `Some(empty)` rather than `None`, so an empty list is equivalent to no
+            // values here.
+            (Operator::Exists, key, Some(values)) if values.is_empty() => {
+                labels.contains_key(key)
+            }
+            (Operator::DoesNotExist, key, Some(values)) if values.is_empty() => {
+                !labels.contains_key(key)
+            }
             (operator, key, values) => {
                 tracing::warn!(?operator, %key, ?values, "Illegal match expression");
                 false
@@ -265,6 +275,26 @@ mod tests {
                 Labels::from_iter(vec![("foo", "bar"), ("bah", "bar")]),
                 true,
                 "matches both labels and expressions",
+            ),
+            (
+                Selector::from_iter(Some(Expression {
+                    key: "foo".into(),
+                    operator: Operator::Exists,
+                    values: Some(std::collections::BTreeSet::new()),
+                })),
+                Labels::from_iter(vec![("foo", "bar"), ("bah", "baz")]),
+                true,
+                "Exists with an empty values list matches when the key is present",
+            ),
+            (
+                Selector::from_iter(Some(Expression {
+                    key: "quux".into(),
+                    operator: Operator::DoesNotExist,
+                    values: Some(std::collections::BTreeSet::new()),
+                })),
+                Labels::from_iter(vec![("foo", "bar"), ("bah", "baz")]),
+                true,
+                "DoesNotExist with an empty values list matches when the key is absent",
             ),
         ] {
             assert_eq!(selector.matches(labels), *matches, "{msg}");
