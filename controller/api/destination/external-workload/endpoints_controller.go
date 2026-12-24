@@ -409,7 +409,13 @@ func (ec *EndpointsController) syncService(update string) error {
 // can be Added, Modified, Deleted) send it to the endpoint controller for
 // processing.
 func (ec *EndpointsController) onServiceUpdate(obj interface{}) {
-	key, err := cache.MetaNamespaceKeyFunc(obj)
+	// This handler is also registered as the Service informer's DeleteFunc.
+	// On a delete the object may be a cache.DeletedFinalStateUnknown tombstone
+	// rather than a *corev1.Service, so the key has to be resolved with
+	// DeletionHandlingMetaNamespaceKeyFunc. MetaNamespaceKeyFunc errors out on
+	// a tombstone, which would drop the event and leave the Service's
+	// EndpointSlices orphaned.
+	key, err := cache.DeletionHandlingMetaNamespaceKeyFunc(obj)
 	if err != nil {
 		ec.log.Infof("failed to get key for object %+v: %v", obj, err)
 		return
@@ -418,6 +424,7 @@ func (ec *EndpointsController) onServiceUpdate(obj interface{}) {
 	namespace, _, err := cache.SplitMetaNamespaceKey(key)
 	if err != nil {
 		ec.log.Infof("failed to get namespace from key %s: %v", key, err)
+		return
 	}
 
 	// Skip processing 'core' services
