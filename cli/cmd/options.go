@@ -487,6 +487,25 @@ func validateValues(ctx context.Context, k *k8s.KubernetesAPI, values *l5dcharts
 		return errors.New("--proxy-log-level must not be empty")
 	}
 
+	for _, duration := range []struct {
+		flag  string
+		value string
+	}{
+		{"--identity-issuance-lifetime", values.Identity.Issuer.IssuanceLifetime},
+		{"--identity-clock-skew-allowance", values.Identity.Issuer.ClockSkewAllowance},
+	} {
+		if duration.value == "" {
+			continue
+		}
+		parsed, err := time.ParseDuration(duration.value)
+		if err != nil {
+			return fmt.Errorf("%s must be a valid duration: %w", duration.flag, err)
+		}
+		if parsed < 0 {
+			return fmt.Errorf("%s must not be negative", duration.flag)
+		}
+	}
+
 	if values.EnableEndpointSlices && k != nil {
 		err := k8s.EndpointSliceAccess(ctx, k)
 		if err != nil {
