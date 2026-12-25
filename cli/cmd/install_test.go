@@ -832,6 +832,44 @@ func TestValidate(t *testing.T) {
 		}
 	})
 
+	t.Run("Rejects negative identity issuance lifetime and clock skew allowance", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			mutate   func(values *charts.Values)
+			expected string
+		}{
+			{
+				name: "negative issuance lifetime",
+				mutate: func(values *charts.Values) {
+					values.Identity.Issuer.IssuanceLifetime = "-1h0m0s"
+				},
+				expected: "--identity-issuance-lifetime must not be negative",
+			},
+			{
+				name: "negative clock skew allowance",
+				mutate: func(values *charts.Values) {
+					values.Identity.Issuer.ClockSkewAllowance = "-20s"
+				},
+				expected: "--identity-clock-skew-allowance must not be negative",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				values, err := testInstallOptions()
+				if err != nil {
+					t.Fatalf("Unexpected error: %v\n", err)
+				}
+				tc.mutate(values)
+				err = validateValues(context.Background(), nil, values)
+				if err == nil {
+					t.Fatal("Expected error, got nothing")
+				}
+				if err.Error() != tc.expected {
+					t.Fatalf("Expected error string \"%s\", got \"%s\"", tc.expected, err)
+				}
+			})
+		}
+	})
+
 	t.Run("Rejects invalid destination networks", func(t *testing.T) {
 		values, err := testInstallOptions()
 		if err != nil {
