@@ -1,6 +1,7 @@
 package inject
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-test/deep"
@@ -62,6 +63,7 @@ func TestGetOverriddenValues(t *testing.T) {
 							k8s.ProxyVersionOverrideAnnotation:               proxyVersionOverride,
 							k8s.ProxyWaitBeforeExitSecondsAnnotation:         "123",
 							k8s.ProxyRequireIdentityOnInboundPortsAnnotation: "8888,9999",
+							k8s.ProxyProtocolV2InboundPortsAnnotation:        "5432",
 							k8s.ProxyOutboundConnectTimeout:                  "6000ms",
 							k8s.ProxyInboundConnectTimeout:                   "600ms",
 							k8s.ProxyOpaquePortsAnnotation:                   "4320-4325,3306",
@@ -114,6 +116,7 @@ func TestGetOverriddenValues(t *testing.T) {
 				values.ProxyInit.IgnoreOutboundPorts = "8079,8080"
 				values.ProxyInit.SkipSubnets = "172.17.0.0/16"
 				values.Proxy.RequireIdentityOnInboundPorts = "8888,9999"
+				values.Proxy.ProxyProtocolV2InboundPorts = "5432"
 				values.Proxy.OutboundConnectTimeout = "6000ms"
 				values.Proxy.InboundConnectTimeout = "600ms"
 				values.Proxy.OpaquePorts = "4320-4325,3306"
@@ -491,6 +494,51 @@ func TestApplyAnnotationOverridesRequireIdentityOnInboundPorts(t *testing.T) {
 		}
 		if len(warnings) != 1 {
 			t.Fatalf("expected exactly one warning, got %v", warnings)
+		}
+	})
+}
+
+func TestApplyAnnotationOverridesProxyProtocolV2InboundPorts(t *testing.T) {
+	newValues := func() *l5dcharts.Values {
+		return &l5dcharts.Values{
+			Proxy: &l5dcharts.Proxy{
+				Image:   &l5dcharts.Image{},
+				Ports:   &l5dcharts.Ports{},
+				Metrics: &l5dcharts.ProxyMetrics{},
+			},
+			ProxyInit: &l5dcharts.ProxyInit{},
+		}
+	}
+
+	t.Run("valid value is passed through without warning", func(t *testing.T) {
+		values := newValues()
+		annotations := map[string]string{
+			k8s.ProxyProtocolV2InboundPortsAnnotation: "5432,6000-6010",
+		}
+
+		warnings := ApplyAnnotationOverrides(values, annotations, nil, nil)
+
+		if values.Proxy.ProxyProtocolV2InboundPorts != "5432,6000-6010" {
+			t.Fatalf("expected ports to be set, got %q", values.Proxy.ProxyProtocolV2InboundPorts)
+		}
+		if len(warnings) != 0 {
+			t.Fatalf("expected no warnings, got %v", warnings)
+		}
+	})
+
+	t.Run("malformed token is passed through unchanged and warned about", func(t *testing.T) {
+		values := newValues()
+		annotations := map[string]string{
+			k8s.ProxyProtocolV2InboundPortsAnnotation: "5432,70000",
+		}
+
+		warnings := ApplyAnnotationOverrides(values, annotations, nil, nil)
+
+		if values.Proxy.ProxyProtocolV2InboundPorts != "5432,70000" {
+			t.Fatalf("expected annotation value to be passed through unchanged, got %q", values.Proxy.ProxyProtocolV2InboundPorts)
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0], "70000") {
+			t.Fatalf("expected one warning about port 70000, got %v", warnings)
 		}
 	})
 }
