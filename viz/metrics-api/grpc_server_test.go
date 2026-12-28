@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/go-test/deep"
-	"github.com/golang/protobuf/ptypes/duration"
 	"github.com/linkerd/linkerd2/controller/k8s"
 	pkgK8s "github.com/linkerd/linkerd2/pkg/k8s"
 	"github.com/linkerd/linkerd2/pkg/prometheus"
 	pb "github.com/linkerd/linkerd2/viz/metrics-api/gen/viz"
 	"github.com/prometheus/common/model"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type listPodsExpected struct {
@@ -156,7 +156,7 @@ spec:
 						{
 							Name:            "emojivoto/emojivoto-meshed",
 							Added:           true,
-							SinceLastReport: &duration.Duration{},
+							SinceLastReport: &durationpb.Duration{},
 							Status:          "Running",
 							PodIP:           "1.2.3.4",
 							Owner:           &pb.Pod_Deployment{Deployment: "emojivoto/meshed-deployment"},
@@ -284,7 +284,7 @@ status:
 						{
 							Name:            "emojivoto/emojivoto-meshed",
 							Added:           true,
-							SinceLastReport: &duration.Duration{},
+							SinceLastReport: &durationpb.Duration{},
 							Status:          "Running",
 							PodIP:           "1.2.3.4",
 							Owner:           &pb.Pod_Deployment{Deployment: "emojivoto/meshed-deployment"},
@@ -328,7 +328,7 @@ status:
 						{
 							Name:            "emojivoto/emojivoto-meshed",
 							Added:           true,
-							SinceLastReport: &duration.Duration{},
+							SinceLastReport: &durationpb.Duration{},
 							Status:          "Running",
 							PodIP:           "1.2.3.4",
 							Owner:           &pb.Pod_Deployment{Deployment: "emojivoto/meshed-deployment"},

@@ -7,11 +7,11 @@
 package tap
 
 import (
-	duration "github.com/golang/protobuf/ptypes/duration"
 	net "github.com/linkerd/linkerd2/controller/gen/common/net"
 	viz "github.com/linkerd/linkerd2/viz/metrics-api/gen/viz"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -1208,7 +1208,7 @@ func (x *TapEvent_Http_RequestInit) GetHeaders() *viz.Headers {
 type TapEvent_Http_ResponseInit struct {
 	state            protoimpl.MessageState  `protogen:"open.v1"`
 	Id               *TapEvent_Http_StreamId `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SinceRequestInit *duration.Duration      `protobuf:"bytes,2,opt,name=since_request_init,json=sinceRequestInit,proto3" json:"since_request_init,omitempty"`
+	SinceRequestInit *durationpb.Duration    `protobuf:"bytes,2,opt,name=since_request_init,json=sinceRequestInit,proto3" json:"since_request_init,omitempty"`
 	HttpStatus       uint32                  `protobuf:"varint,3,opt,name=http_status,json=httpStatus,proto3" json:"http_status,omitempty"`
 	Headers          *viz.Headers            `protobuf:"bytes,4,opt,name=headers,proto3" json:"headers,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -1252,7 +1252,7 @@ func (x *TapEvent_Http_ResponseInit) GetId() *TapEvent_Http_StreamId {
 	return nil
 }
 
-func (x *TapEvent_Http_ResponseInit) GetSinceRequestInit() *duration.Duration {
+func (x *TapEvent_Http_ResponseInit) GetSinceRequestInit() *durationpb.Duration {
 	if x != nil {
 		return x.SinceRequestInit
 	}
@@ -1276,8 +1276,8 @@ func (x *TapEvent_Http_ResponseInit) GetHeaders() *viz.Headers {
 type TapEvent_Http_ResponseEnd struct {
 	state             protoimpl.MessageState  `protogen:"open.v1"`
 	Id                *TapEvent_Http_StreamId `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SinceRequestInit  *duration.Duration      `protobuf:"bytes,2,opt,name=since_request_init,json=sinceRequestInit,proto3" json:"since_request_init,omitempty"`
-	SinceResponseInit *duration.Duration      `protobuf:"bytes,3,opt,name=since_response_init,json=sinceResponseInit,proto3" json:"since_response_init,omitempty"`
+	SinceRequestInit  *durationpb.Duration    `protobuf:"bytes,2,opt,name=since_request_init,json=sinceRequestInit,proto3" json:"since_request_init,omitempty"`
+	SinceResponseInit *durationpb.Duration    `protobuf:"bytes,3,opt,name=since_response_init,json=sinceResponseInit,proto3" json:"since_response_init,omitempty"`
 	ResponseBytes     uint64                  `protobuf:"varint,4,opt,name=response_bytes,json=responseBytes,proto3" json:"response_bytes,omitempty"`
 	Eos               *viz.Eos                `protobuf:"bytes,5,opt,name=eos,proto3" json:"eos,omitempty"`
 	Trailers          *viz.Headers            `protobuf:"bytes,6,opt,name=trailers,proto3" json:"trailers,omitempty"`
@@ -1322,14 +1322,14 @@ func (x *TapEvent_Http_ResponseEnd) GetId() *TapEvent_Http_StreamId {
 	return nil
 }
 
-func (x *TapEvent_Http_ResponseEnd) GetSinceRequestInit() *duration.Duration {
+func (x *TapEvent_Http_ResponseEnd) GetSinceRequestInit() *durationpb.Duration {
 	if x != nil {
 		return x.SinceRequestInit
 	}
 	return nil
 }
 
-func (x *TapEvent_Http_ResponseEnd) GetSinceResponseInit() *duration.Duration {
+func (x *TapEvent_Http_ResponseEnd) GetSinceResponseInit() *durationpb.Duration {
 	if x != nil {
 		return x.SinceResponseInit
 	}
@@ -1502,7 +1502,7 @@ var file_viz_tap_proto_goTypes = []any{
 	(*viz.HttpMethod)(nil),                            // 21: linkerd2.viz.HttpMethod
 	(*viz.Scheme)(nil),                                // 22: linkerd2.viz.Scheme
 	(*viz.Headers)(nil),                               // 23: linkerd2.viz.Headers
-	(*duration.Duration)(nil),                         // 24: google.protobuf.Duration
+	(*durationpb.Duration)(nil),                       // 24: google.protobuf.Duration
 	(*viz.Eos)(nil),                                   // 25: linkerd2.viz.Eos
 }
 var file_viz_tap_proto_depIdxs = []int32{
