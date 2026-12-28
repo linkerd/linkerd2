@@ -12,7 +12,8 @@ import (
 
 	"github.com/go-test/deep"
 	"github.com/sergi/go-diff/diffmatchpatch"
-	"gopkg.in/yaml.v2"
+
+	"k8s.io/apimachinery/pkg/util/yaml"
 )
 
 // TestDataDiffer holds configuration for generating test diff
@@ -113,7 +114,7 @@ func ReadTestdata(fileName string) string {
 func unmarshalYAML(data []byte) ([]interface{}, error) {
 	objs := make([]interface{}, 0)
 	rd := bytes.NewReader(data)
-	decoder := yaml.NewDecoder(rd)
+	decoder := yaml.NewYAMLOrJSONDecoder(rd, 4096)
 	for {
 		var obj interface{}
 		if err := decoder.Decode(&obj); err != nil {
