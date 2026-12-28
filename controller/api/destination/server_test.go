@@ -15,6 +15,7 @@ import (
 	"github.com/linkerd/linkerd2/controller/api/destination/watcher"
 	"github.com/linkerd/linkerd2/controller/api/util"
 	"github.com/linkerd/linkerd2/controller/gen/apis/server/v1beta3"
+	sp "github.com/linkerd/linkerd2/controller/gen/apis/serviceprofile/v1alpha2"
 	"github.com/linkerd/linkerd2/controller/k8s"
 	"github.com/linkerd/linkerd2/pkg/addr"
 	pkgk8s "github.com/linkerd/linkerd2/pkg/k8s"
@@ -438,6 +439,50 @@ func TestGetProfiles(t *testing.T) {
 		}
 		if !routes[0].GetIsRetryable() {
 			t.Fatalf("Expected route to be retryable, but it was not")
+		}
+	})
+
+	// With pod-to-pod multicluster, inbound proxies in the target cluster look up
+	// profiles by the name of the mirror service, which only exists in the source
+	// cluster.
+	t.Run("Returns profile when service does not exist", func(t *testing.T) {
+		const missingService = "name1-target.ns.svc.mycluster.local"
+		server, l5dClient := getServerWithClient(t)
+
+		stream := profileStream(t, server, missingService, port, `{"ns":"ns"}`)
+		defer stream.Cancel()
+
+		// There is no ServiceProfile, so the default profile is returned.
+		profile := assertSingleProfile(t, stream.Updates())
+		if profile.FullyQualifiedName != missingService {
+			t.Fatalf("Expected fully qualified name '%s', but got '%s'", missingService, profile.FullyQualifiedName)
+		}
+		if routes := profile.GetRoutes(); len(routes) != 0 {
+			t.Fatalf("Expected 0 routes but got %d: %v", len(routes), routes)
+		}
+
+		// A ServiceProfile for that name is honored.
+		_, err := l5dClient.LinkerdV1alpha2().ServiceProfiles("ns").Create(context.Background(), &sp.ServiceProfile{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      missingService,
+				Namespace: "ns",
+			},
+			Spec: sp.ServiceProfileSpec{
+				Routes: []*sp.RouteSpec{
+					{
+						Name:      "route1",
+						Condition: &sp.RequestMatch{PathRegex: "/a/b/c"},
+					},
+				},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatalf("Failed to create ServiceProfile: %s", err)
+		}
+
+		profile = getLastProfileUpdate(t, stream, 2)
+		if routes := profile.GetRoutes(); len(routes) != 1 {
+			t.Fatalf("Expected 1 route but got %d: %v", len(routes), routes)
 		}
 	})
 

@@ -422,11 +422,16 @@ func (s *server) subscribeToServiceProfile(
 	canceled := stream.Context().Done()
 
 	svc, err := s.k8sAPI.Svc().Lister().Services(service.Namespace).Get(service.Name)
-	if err != nil {
+	if err != nil && !kerrors.IsNotFound(err) {
 		log.Warnf("Failed to get service %s/%s: %s", service.Namespace, service.Name, err)
 		return err
 	}
-	if !s.svcDefinesPort(svc, port) {
+	// The service may legitimately not exist in this cluster: with pod-to-pod
+	// multicluster, inbound proxies look up profiles using the name of the
+	// mirror service, which is only defined in the source cluster. There are no
+	// ports to check in that case, so we serve the profile for that name, or the
+	// default profile if there is none.
+	if err == nil && !s.svcDefinesPort(svc, port) {
 		log.Warnf("Service %s/%s does not define port %d", service.Namespace, service.Name, port)
 		// When the port is not defined on the service, we wish to return a
 		// Forbidden filter policy.  However, this policy is only defined in the
