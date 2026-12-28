@@ -91,6 +91,7 @@
 - [Sue](https://sue.nl)
 - [The Zebra](https://www.thezebra.com)
 - [Timescale](https://www.timescale.com)
+- [Todea](https://todea.co.kr)
 - [Tradeshift](https://tradeshift.com/)
 - [Transit](https://transit.app)
 - [True Tickets](https://true-tickets.com)
