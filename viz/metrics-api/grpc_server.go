@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	"github.com/linkerd/linkerd2/controller/k8s"
 	pkgK8s "github.com/linkerd/linkerd2/pkg/k8s"
 	"github.com/linkerd/linkerd2/pkg/prometheus"
@@ -15,6 +14,7 @@ import (
 	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"gopkg.in/yaml.v2"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -153,12 +153,12 @@ func (s *grpcServer) ListPods(ctx context.Context, req *pb.ListPodsRequest) (*pb
 
 		if added {
 			since := time.Since(updated.lastReport)
-			item.SinceLastReport = &duration.Duration{
+			item.SinceLastReport = &durationpb.Duration{
 				Seconds: int64(since / time.Second),
 				Nanos:   int32(since % time.Second),
 			}
 			sinceStarting := time.Since(updated.processStartTimeSeconds)
-			item.Uptime = &duration.Duration{
+			item.Uptime = &durationpb.Duration{
 				Seconds: int64(sinceStarting / time.Second),
 				Nanos:   int32(sinceStarting % time.Second),
 			}

@@ -7,9 +7,9 @@
 package viz
 
 import (
-	duration "github.com/golang/protobuf/ptypes/duration"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -608,16 +608,16 @@ type Pod struct {
 	//	*Pod_StatefulSet
 	//	*Pod_DaemonSet
 	//	*Pod_Job
-	Owner               isPod_Owner        `protobuf_oneof:"owner"`
-	Status              string             `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
-	Added               bool               `protobuf:"varint,5,opt,name=added,proto3" json:"added,omitempty"` // true if this pod has a proxy sidecar (data plane)
-	SinceLastReport     *duration.Duration `protobuf:"bytes,6,opt,name=sinceLastReport,proto3" json:"sinceLastReport,omitempty"`
-	ControllerNamespace string             `protobuf:"bytes,7,opt,name=controllerNamespace,proto3" json:"controllerNamespace,omitempty"` // namespace of controller this pod reports to
-	ControlPlane        bool               `protobuf:"varint,8,opt,name=controlPlane,proto3" json:"controlPlane,omitempty"`              // true if this pod is part of the control plane
-	Uptime              *duration.Duration `protobuf:"bytes,9,opt,name=uptime,proto3" json:"uptime,omitempty"`                           // uptime of this pod
-	ProxyReady          bool               `protobuf:"varint,15,opt,name=proxyReady,proto3" json:"proxyReady,omitempty"`                 // true if this pod has proxy container and that one is in ready state
-	ProxyVersion        string             `protobuf:"bytes,16,opt,name=proxyVersion,proto3" json:"proxyVersion,omitempty"`              // version of the proxy if present
-	ResourceVersion     string             `protobuf:"bytes,17,opt,name=resourceVersion,proto3" json:"resourceVersion,omitempty"`        // resource version in the Kubernetes API
+	Owner               isPod_Owner          `protobuf_oneof:"owner"`
+	Status              string               `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Added               bool                 `protobuf:"varint,5,opt,name=added,proto3" json:"added,omitempty"` // true if this pod has a proxy sidecar (data plane)
+	SinceLastReport     *durationpb.Duration `protobuf:"bytes,6,opt,name=sinceLastReport,proto3" json:"sinceLastReport,omitempty"`
+	ControllerNamespace string               `protobuf:"bytes,7,opt,name=controllerNamespace,proto3" json:"controllerNamespace,omitempty"` // namespace of controller this pod reports to
+	ControlPlane        bool                 `protobuf:"varint,8,opt,name=controlPlane,proto3" json:"controlPlane,omitempty"`              // true if this pod is part of the control plane
+	Uptime              *durationpb.Duration `protobuf:"bytes,9,opt,name=uptime,proto3" json:"uptime,omitempty"`                           // uptime of this pod
+	ProxyReady          bool                 `protobuf:"varint,15,opt,name=proxyReady,proto3" json:"proxyReady,omitempty"`                 // true if this pod has proxy container and that one is in ready state
+	ProxyVersion        string               `protobuf:"bytes,16,opt,name=proxyVersion,proto3" json:"proxyVersion,omitempty"`              // version of the proxy if present
+	ResourceVersion     string               `protobuf:"bytes,17,opt,name=resourceVersion,proto3" json:"resourceVersion,omitempty"`        // resource version in the Kubernetes API
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -741,7 +741,7 @@ func (x *Pod) GetAdded() bool {
 	return false
 }
 
-func (x *Pod) GetSinceLastReport() *duration.Duration {
+func (x *Pod) GetSinceLastReport() *durationpb.Duration {
 	if x != nil {
 		return x.SinceLastReport
 	}
@@ -762,7 +762,7 @@ func (x *Pod) GetControlPlane() bool {
 	return false
 }
 
-func (x *Pod) GetUptime() *duration.Duration {
+func (x *Pod) GetUptime() *durationpb.Duration {
 	if x != nil {
 		return x.Uptime
 	}
@@ -3839,7 +3839,7 @@ var file_viz_proto_goTypes = []any{
 	(*RouteTable_Row)(nil),                    // 50: linkerd2.viz.RouteTable.Row
 	(*GatewaysTable_Row)(nil),                 // 51: linkerd2.viz.GatewaysTable.Row
 	(*GatewaysResponse_Ok)(nil),               // 52: linkerd2.viz.GatewaysResponse.Ok
-	(*duration.Duration)(nil),                 // 53: google.protobuf.Duration
+	(*durationpb.Duration)(nil),               // 53: google.protobuf.Duration
 }
 var file_viz_proto_depIdxs = []int32{
 	0,  // 0: linkerd2.viz.CheckResult.Status:type_name -> linkerd2.viz.CheckStatus

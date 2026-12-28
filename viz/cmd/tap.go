@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	netPb "github.com/linkerd/linkerd2/controller/gen/common/net"
 	"github.com/linkerd/linkerd2/pkg/addr"
 	pkgcmd "github.com/linkerd/linkerd2/pkg/cmd"
@@ -28,6 +27,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type renderTapEventFunc func(*tapPb.TapEvent, ...renderOptions) string
@@ -84,20 +84,20 @@ type requestInitEvent struct {
 }
 
 type responseInitEvent struct {
-	ID               *streamID          `json:"id"`
-	SinceRequestInit *duration.Duration `json:"sinceRequestInit"`
-	HTTPStatus       uint32             `json:"httpStatus"`
-	Headers          []metadata         `json:"headers"`
+	ID               *streamID            `json:"id"`
+	SinceRequestInit *durationpb.Duration `json:"sinceRequestInit"`
+	HTTPStatus       uint32               `json:"httpStatus"`
+	Headers          []metadata           `json:"headers"`
 }
 
 type responseEndEvent struct {
-	ID                *streamID          `json:"id"`
-	SinceRequestInit  *duration.Duration `json:"sinceRequestInit"`
-	SinceResponseInit *duration.Duration `json:"sinceResponseInit"`
-	ResponseBytes     uint64             `json:"responseBytes"`
-	Trailers          []metadata         `json:"trailers"`
-	GrpcStatusCode    uint32             `json:"grpcStatusCode"`
-	ResetErrorCode    uint32             `json:"resetErrorCode,omitempty"`
+	ID                *streamID            `json:"id"`
+	SinceRequestInit  *durationpb.Duration `json:"sinceRequestInit"`
+	SinceResponseInit *durationpb.Duration `json:"sinceResponseInit"`
+	ResponseBytes     uint64               `json:"responseBytes"`
+	Trailers          []metadata           `json:"trailers"`
+	GrpcStatusCode    uint32               `json:"grpcStatusCode"`
+	ResetErrorCode    uint32               `json:"resetErrorCode,omitempty"`
 }
 
 // Private type used for displaying JSON encoded tap events

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	netPb "github.com/linkerd/linkerd2/controller/gen/common/net"
 	"github.com/linkerd/linkerd2/pkg/addr"
 	"github.com/linkerd/linkerd2/pkg/k8s"
@@ -18,6 +17,7 @@ import (
 	tapPb "github.com/linkerd/linkerd2/viz/tap/gen/tap"
 	"github.com/linkerd/linkerd2/viz/tap/pkg"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const targetName = "pod-666"
@@ -91,10 +91,10 @@ func busyTest(t *testing.T, output string) {
 					Eos: &metricsPb.Eos{
 						End: &metricsPb.Eos_GrpcStatusCode{GrpcStatusCode: 666},
 					},
-					SinceRequestInit: &duration.Duration{
+					SinceRequestInit: &durationpb.Duration{
 						Seconds: 10,
 					},
-					SinceResponseInit: &duration.Duration{
+					SinceResponseInit: &durationpb.Duration{
 						Seconds: 100,
 					},
 					ResponseBytes: 1337,
@@ -318,7 +318,7 @@ func TestEventToString(t *testing.T) {
 		event := toTapEvent(&tapPb.TapEvent_Http{
 			Event: &tapPb.TapEvent_Http_ResponseInit_{
 				ResponseInit: &tapPb.TapEvent_Http_ResponseInit{
-					SinceRequestInit: &duration.Duration{Seconds: 9, Nanos: 999000},
+					SinceRequestInit: &durationpb.Duration{Seconds: 9, Nanos: 999000},
 					HttpStatus:       http.StatusOK,
 				},
 			},
@@ -335,8 +335,8 @@ func TestEventToString(t *testing.T) {
 		event := toTapEvent(&tapPb.TapEvent_Http{
 			Event: &tapPb.TapEvent_Http_ResponseEnd_{
 				ResponseEnd: &tapPb.TapEvent_Http_ResponseEnd{
-					SinceRequestInit:  &duration.Duration{Nanos: 999000},
-					SinceResponseInit: &duration.Duration{Nanos: 888000},
+					SinceRequestInit:  &durationpb.Duration{Nanos: 999000},
+					SinceResponseInit: &durationpb.Duration{Nanos: 888000},
 					ResponseBytes:     111,
 					Eos: &metricsPb.Eos{
 						End: &metricsPb.Eos_GrpcStatusCode{GrpcStatusCode: uint32(codes.OK)},
@@ -356,8 +356,8 @@ func TestEventToString(t *testing.T) {
 		event := toTapEvent(&tapPb.TapEvent_Http{
 			Event: &tapPb.TapEvent_Http_ResponseEnd_{
 				ResponseEnd: &tapPb.TapEvent_Http_ResponseEnd{
-					SinceRequestInit:  &duration.Duration{Nanos: 999000},
-					SinceResponseInit: &duration.Duration{Nanos: 888000},
+					SinceRequestInit:  &durationpb.Duration{Nanos: 999000},
+					SinceResponseInit: &durationpb.Duration{Nanos: 888000},
 					ResponseBytes:     111,
 					Eos: &metricsPb.Eos{
 						End: &metricsPb.Eos_ResetErrorCode{ResetErrorCode: 123},
@@ -377,8 +377,8 @@ func TestEventToString(t *testing.T) {
 		event := toTapEvent(&tapPb.TapEvent_Http{
 			Event: &tapPb.TapEvent_Http_ResponseEnd_{
 				ResponseEnd: &tapPb.TapEvent_Http_ResponseEnd{
-					SinceRequestInit:  &duration.Duration{Nanos: 999000},
-					SinceResponseInit: &duration.Duration{Nanos: 888000},
+					SinceRequestInit:  &durationpb.Duration{Nanos: 999000},
+					SinceResponseInit: &durationpb.Duration{Nanos: 888000},
 					ResponseBytes:     111,
 					Eos:               &metricsPb.Eos{},
 				},
@@ -396,8 +396,8 @@ func TestEventToString(t *testing.T) {
 		event := toTapEvent(&tapPb.TapEvent_Http{
 			Event: &tapPb.TapEvent_Http_ResponseEnd_{
 				ResponseEnd: &tapPb.TapEvent_Http_ResponseEnd{
-					SinceRequestInit:  &duration.Duration{Nanos: 999000},
-					SinceResponseInit: &duration.Duration{Nanos: 888000},
+					SinceRequestInit:  &durationpb.Duration{Nanos: 999000},
+					SinceResponseInit: &durationpb.Duration{Nanos: 888000},
 					ResponseBytes:     111,
 				},
 			},

@@ -6,7 +6,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	pb "github.com/linkerd/linkerd2-proxy-api/go/destination"
 	meta "github.com/linkerd/linkerd2-proxy-api/go/meta"
 	"github.com/linkerd/linkerd2/controller/api/destination/watcher"
@@ -16,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	logging "github.com/sirupsen/logrus"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 const millisPerDecimilli = 10
@@ -160,17 +160,17 @@ func defaultRetryBudget() *pb.RetryBudget {
 	return &pb.RetryBudget{
 		MinRetriesPerSecond: 10,
 		RetryRatio:          0.2,
-		Ttl: &duration.Duration{
+		Ttl: &durationpb.Duration{
 			Seconds: 10,
 		},
 	}
 }
 
-func toDuration(d time.Duration) *duration.Duration {
+func toDuration(d time.Duration) *durationpb.Duration {
 	if d == 0 {
 		return nil
 	}
-	return &duration.Duration{
+	return &durationpb.Duration{
 		Seconds: int64(d / time.Second),
 		Nanos:   int32(d % time.Second),
 	}

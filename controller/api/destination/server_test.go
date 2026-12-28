@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	pb "github.com/linkerd/linkerd2-proxy-api/go/destination"
 	"github.com/linkerd/linkerd2-proxy-api/go/net"
 	"github.com/linkerd/linkerd2/controller/api/destination/watcher"
@@ -22,6 +21,7 @@ import (
 	logging "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -103,8 +103,8 @@ func TestGet(t *testing.T) {
 		server := makeServer(t)
 		http2Params := pb.Http2ClientParams{
 			KeepAlive: &pb.Http2ClientParams_KeepAlive{
-				Timeout:  &duration.Duration{Seconds: 10},
-				Interval: &duration.Duration{Seconds: 20},
+				Timeout:  &durationpb.Duration{Seconds: 10},
+				Interval: &durationpb.Duration{Seconds: 20},
 			},
 		}
 		server.config.MeshedHttp2ClientParams = &http2Params
@@ -144,8 +144,8 @@ func TestGet(t *testing.T) {
 		server := makeServer(t)
 		http2Params := pb.Http2ClientParams{
 			KeepAlive: &pb.Http2ClientParams_KeepAlive{
-				Timeout:  &duration.Duration{Seconds: 10},
-				Interval: &duration.Duration{Seconds: 20},
+				Timeout:  &durationpb.Duration{Seconds: 10},
+				Interval: &durationpb.Duration{Seconds: 20},
 			},
 		}
 		server.config.MeshedHttp2ClientParams = &http2Params
@@ -524,8 +524,8 @@ func TestGetProfiles(t *testing.T) {
 		server := makeServer(t)
 		http2Params := pb.Http2ClientParams{
 			KeepAlive: &pb.Http2ClientParams_KeepAlive{
-				Timeout:  &duration.Duration{Seconds: 10},
-				Interval: &duration.Duration{Seconds: 20},
+				Timeout:  &durationpb.Duration{Seconds: 10},
+				Interval: &durationpb.Duration{Seconds: 20},
 			},
 		}
 		server.config.MeshedHttp2ClientParams = &http2Params
@@ -698,8 +698,8 @@ func TestGetProfiles(t *testing.T) {
 		server := makeServer(t)
 		http2Params := pb.Http2ClientParams{
 			KeepAlive: &pb.Http2ClientParams_KeepAlive{
-				Timeout:  &duration.Duration{Seconds: 10},
-				Interval: &duration.Duration{Seconds: 20},
+				Timeout:  &durationpb.Duration{Seconds: 10},
+				Interval: &durationpb.Duration{Seconds: 20},
 			},
 		}
 		server.config.MeshedHttp2ClientParams = &http2Params

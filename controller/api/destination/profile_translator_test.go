@@ -3,7 +3,6 @@ package destination
 import (
 	"testing"
 
-	"github.com/golang/protobuf/ptypes/duration"
 	pb "github.com/linkerd/linkerd2-proxy-api/go/destination"
 	httpPb "github.com/linkerd/linkerd2-proxy-api/go/http_types"
 	"github.com/linkerd/linkerd2-proxy-api/go/meta"
@@ -11,6 +10,7 @@ import (
 	sp "github.com/linkerd/linkerd2/controller/gen/apis/serviceprofile/v1alpha2"
 	logging "github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -461,7 +461,7 @@ var (
 		},
 		Condition:       pbLogin,
 		ResponseClasses: []*pb.ResponseClass{},
-		Timeout: &duration.Duration{
+		Timeout: &durationpb.Duration{
 			Nanos: 200000000, // 200ms
 		},
 	}
