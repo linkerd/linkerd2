@@ -168,27 +168,47 @@ func read(path string) ([]io.Reader, error) {
 		if strings.ToLower(url.Scheme) != "https" {
 			return nil, fmt.Errorf("only HTTPS URLs are allowed")
 		}
-		resp, err := http.Get(url.String())
+		resp, err := readURL(url.String(), httpsClient())
 		if err != nil {
 			return nil, err
 		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("unable to read URL %q, server reported %s, status code=%d", path, resp.Status, resp.StatusCode)
-		}
-
-		// Save to a buffer, so that response can be closed here
-		buf := new(bytes.Buffer)
-		_, err = buf.ReadFrom(resp.Body)
-		if err != nil {
-			return nil, err
-		}
-
-		return []io.Reader{buf}, nil
+		return []io.Reader{resp}, nil
 	}
 
 	return walk(path)
+}
+
+func readURL(path string, client *http.Client) (*bytes.Buffer, error) {
+	resp, err := client.Get(path)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unable to read URL %q, server reported %s, status code=%d", path, resp.Status, resp.StatusCode)
+	}
+
+	// Save to a buffer, so that response can be closed here.
+	buf := new(bytes.Buffer)
+	if _, err := buf.ReadFrom(resp.Body); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+func httpsClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if strings.ToLower(req.URL.Scheme) != "https" {
+				return fmt.Errorf("only HTTPS URLs are allowed")
+			}
+			if len(via) >= 10 {
+				return fmt.Errorf("stopped after 10 redirects")
+			}
+			return nil
+		},
+	}
 }
 
 // checks if the given string is a valid URL
