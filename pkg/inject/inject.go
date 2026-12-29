@@ -369,6 +369,8 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		duration, err := time.ParseDuration(override)
 		if err != nil {
 			log.Warnf("unrecognized proxy-outbound-connect-timeout duration value found on pod annotation: %s", err.Error())
+		} else if duration < 0 {
+			log.Warnf("negative proxy-outbound-connect-timeout duration value found on pod annotation: %s", override)
 		} else {
 			values.Proxy.OutboundConnectTimeout = fmt.Sprintf("%dms", int(duration.Seconds()*1000))
 		}
@@ -378,6 +380,8 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		duration, err := time.ParseDuration(override)
 		if err != nil {
 			log.Warnf("unrecognized proxy-inbound-connect-timeout duration value found on pod annotation: %s", err.Error())
+		} else if duration < 0 {
+			log.Warnf("negative proxy-inbound-connect-timeout duration value found on pod annotation: %s", override)
 		} else {
 			values.Proxy.InboundConnectTimeout = fmt.Sprintf("%dms", int(duration.Seconds()*1000))
 		}
@@ -387,6 +391,8 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		duration, err := time.ParseDuration(override)
 		if err != nil {
 			log.Warnf("unrecognized duration value used on pod annotation %s: %s", k8s.ProxyOutboundDiscoveryCacheUnusedTimeout, err.Error())
+		} else if duration < 0 {
+			log.Warnf("negative duration value used on pod annotation %s: %s", k8s.ProxyOutboundDiscoveryCacheUnusedTimeout, override)
 		} else {
 			values.Proxy.OutboundDiscoveryCacheUnusedTimeout = fmt.Sprintf("%ds", int(duration.Seconds()))
 		}
@@ -396,6 +402,8 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		duration, err := time.ParseDuration(override)
 		if err != nil {
 			log.Warnf("unrecognized duration value used on pod annotation %s: %s", k8s.ProxyInboundDiscoveryCacheUnusedTimeout, err.Error())
+		} else if duration < 0 {
+			log.Warnf("negative duration value used on pod annotation %s: %s", k8s.ProxyInboundDiscoveryCacheUnusedTimeout, override)
 		} else {
 			values.Proxy.InboundDiscoveryCacheUnusedTimeout = fmt.Sprintf("%ds", int(duration.Seconds()))
 		}
@@ -423,6 +431,8 @@ func ApplyAnnotationOverrides(values *l5dcharts.Values, annotations map[string]s
 		duration, err := time.ParseDuration(override)
 		if err != nil {
 			log.Warnf("unrecognized proxy-shutdown-grace-period duration value found on pod annotation: %s", err.Error())
+		} else if duration < 0 {
+			log.Warnf("negative proxy-shutdown-grace-period duration value found on pod annotation: %s", override)
 		} else {
 			values.Proxy.ShutdownGracePeriod = fmt.Sprintf("%dms", int(duration.Seconds()*1000))
 		}
@@ -1298,6 +1308,8 @@ func (conf *ResourceConfig) injectProxyInit(values *podPatch) {
 		closeWait, err := time.ParseDuration(v)
 		if err != nil {
 			log.Warnf("invalid duration value used for the %s annotation: %s", k8s.CloseWaitTimeoutAnnotation, v)
+		} else if closeWait < 0 {
+			log.Warnf("negative duration value used for the %s annotation: %s", k8s.CloseWaitTimeoutAnnotation, v)
 		} else {
 			values.ProxyInit.CloseWaitTimeoutSecs = int64(closeWait.Seconds())
 		}

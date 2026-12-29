@@ -292,6 +292,25 @@ func TestGetOverriddenValues(t *testing.T) {
 				return values
 			},
 		},
+		{id: "use negative duration for proxy timeouts",
+			nsAnnotations: map[string]string{
+				k8s.ProxyOutboundConnectTimeout:              "-6s",
+				k8s.ProxyInboundConnectTimeout:               "-600ms",
+				k8s.ProxyOutboundDiscoveryCacheUnusedTimeout: "-50s",
+				k8s.ProxyInboundDiscoveryCacheUnusedTimeout:  "-50s",
+				k8s.ProxyShutdownGracePeriodAnnotation:       "-30s",
+			},
+			spec: appsv1.DeploymentSpec{
+				Template: corev1.PodTemplateSpec{
+					ObjectMeta: metav1.ObjectMeta{},
+					Spec:       corev1.PodSpec{},
+				},
+			},
+			expected: func() *l5dcharts.Values {
+				values, _ := l5dcharts.NewValues()
+				return values
+			},
+		},
 		{id: "use valid duration for proxy timeouts",
 			nsAnnotations: map[string]string{
 				// Validate we're converting time values into ms for the proxy to parse correctly.
