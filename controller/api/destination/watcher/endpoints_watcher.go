@@ -209,7 +209,11 @@ func (ew *EndpointsWatcher) removeHandlers() {
 }
 
 func (ew *EndpointsWatcher) addService(obj interface{}) {
-	service := obj.(*corev1.Service)
+	service, ok := obj.(*corev1.Service)
+	if !ok {
+		ew.log.Errorf("object passed to addService is not a Service %#v", obj)
+		return
+	}
 	id := ServiceID{
 		Namespace: service.Namespace,
 		Name:      service.Name,
@@ -221,8 +225,12 @@ func (ew *EndpointsWatcher) addService(obj interface{}) {
 }
 
 func (ew *EndpointsWatcher) updateService(oldObj interface{}, newObj interface{}) {
-	oldService := oldObj.(*corev1.Service)
-	newService := newObj.(*corev1.Service)
+	oldService, oldOK := oldObj.(*corev1.Service)
+	newService, newOK := newObj.(*corev1.Service)
+	if !oldOK || !newOK {
+		ew.log.Errorf("object passed to updateService is not a Service: old=%#v new=%#v", oldObj, newObj)
+		return
+	}
 
 	oldUpdated := latestUpdated(oldService.ManagedFields)
 	updated := latestUpdated(newService.ManagedFields)
@@ -375,6 +383,7 @@ func (ew *EndpointsWatcher) deleteEndpointSlice(obj interface{}) {
 		tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
 		if !ok {
 			ew.log.Errorf("couldn't get object from DeletedFinalStateUnknown %#v", obj)
+			return
 		}
 		es, ok = tombstone.Obj.(*discovery.EndpointSlice)
 		if !ok {
@@ -382,10 +391,15 @@ func (ew *EndpointsWatcher) deleteEndpointSlice(obj interface{}) {
 			return
 		}
 	}
+	if es == nil {
+		ew.log.Errorf("DeletedFinalStateUnknown contained a nil EndpointSlice %#v", obj)
+		return
+	}
 
 	id, err := getEndpointSliceServiceID(es)
 	if err != nil {
 		ew.log.Errorf("Could not fetch resource service name:%v", err)
+		return
 	}
 
 	sp, ok := ew.getServicePublisher(id)
@@ -433,7 +447,11 @@ func (ew *EndpointsWatcher) getServicePublisher(id ServiceID) (sp *servicePublis
 func (ew *EndpointsWatcher) addServer(obj interface{}) {
 	ew.Lock()
 	defer ew.Unlock()
-	server := obj.(*v1beta3.Server)
+	server, ok := obj.(*v1beta3.Server)
+	if !ok {
+		ew.log.Errorf("object passed to addServer is not a Server %#v", obj)
+		return
+	}
 	for _, sp := range ew.publishers {
 		sp.updateServer(nil, server)
 	}
@@ -443,8 +461,12 @@ func (ew *EndpointsWatcher) updateServer(oldObj interface{}, newObj interface{})
 	ew.Lock()
 	defer ew.Unlock()
 
-	oldServer := oldObj.(*v1beta3.Server)
-	newServer := newObj.(*v1beta3.Server)
+	oldServer, oldOK := oldObj.(*v1beta3.Server)
+	newServer, newOK := newObj.(*v1beta3.Server)
+	if !oldOK || !newOK {
+		ew.log.Errorf("object passed to updateServer is not a Server: old=%#v new=%#v", oldObj, newObj)
+		return
+	}
 	if oldServer != nil && newServer != nil {
 		oldUpdated := latestUpdated(oldServer.ManagedFields)
 		updated := latestUpdated(newServer.ManagedFields)
