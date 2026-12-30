@@ -200,7 +200,8 @@ func (api *MetadataAPI) GetByNamespaceFiltered(
 		}
 
 		// objMeta's TypeMeta fields aren't getting populated, so we do it
-		// manually here
+		// manually here. It is copied to avoid mutating it in the underlying cache.
+		objMeta = objMeta.DeepCopy()
 		objMeta.SetGroupVersionKind(gvk)
 		objMetas = append(objMetas, objMeta)
 	}

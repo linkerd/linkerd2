@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -247,3 +248,64 @@ metadata:
 data:
   kubeconfig: dmvyesb0b3agc2vjcmv0igluzm9ybwf0aw9uighlcmuk
 `
+
+func TestClusterStoreGaugeReporting(t *testing.T) {
+	k8sAPI, err := k8s.NewFakeAPI(validRemoteSecret)
+	if err != nil {
+		t.Fatalf("NewFakeAPI returned an error: %s", err)
+	}
+
+	const namespace = "linkerd"
+	prom := prometheus.NewRegistry()
+	cs, err := NewClusterStoreWithDecoder(k8sAPI.Client, namespace, true, false, CreateMockDecoder(), prom)
+	if err != nil {
+		t.Fatalf("Unexpected error when starting watcher cache: %s", err)
+	}
+	cs.Sync(nil)
+
+	err = testutil.RetryFor(time.Second*30, func() error {
+		if _, _, found := cs.Get("remote"); !found {
+			return fmt.Errorf("cluster remote is missing from the cache")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Unexpected error: %s", err)
+	}
+
+	secret, err := cs.api.Secret().Lister().Secrets(namespace).Get("remote-cluster-credentials")
+	if err != nil {
+		t.Fatalf("failed to get remote cluster secret: %s", err)
+	}
+
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+
+	// The prometheus gatherer goroutine evaluating the
+	// cluster_store_size GaugeFunc on a /metrics scrape.
+	wg.Go(func() {
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				if _, err := prom.Gather(); err != nil {
+					t.Errorf("failed to gather metrics: %s", err)
+					return
+				}
+			}
+		}
+	})
+
+	// The Secret informer's event handler goroutine processing
+	// cluster credentials being removed and re-added.
+	for range 10 {
+		cs.removeCluster("remote")
+		if err := cs.addCluster("remote", secret); err != nil {
+			t.Fatalf("failed to re-add cluster: %s", err)
+		}
+	}
+
+	close(done)
+	wg.Wait()
+}

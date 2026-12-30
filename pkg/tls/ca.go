@@ -8,12 +8,13 @@ import (
 	"crypto/x509/pkix"
 	"fmt"
 	"math/big"
+	"sync/atomic"
 	"time"
 )
 
 type (
 	// CA provides a certificate authority for TLS-enabled installs.
-	// Issuing certificates concurrently is not supported.
+	// It is safe to issue certificates from a single CA concurrently.
 	CA struct {
 		// Cred contains the CA's credentials.
 		Cred Cred
@@ -26,15 +27,16 @@ type (
 		// validity.
 		Validity Validity
 
-		// nextSerialNumber is the serial number of the next certificate to issue.
-		// Serial numbers must not be reused.
+		// nextSerialNumber is the serial number of the most recently issued
+		// certificate. Serial numbers must not be reused.
 		//
-		// It is assumed there is only one instance of CA and it is assumed that a
-		// given CA object isn't requested to issue certificates concurrently.
+		// It is assumed there is only one instance of CA; concurrent issuance
+		// is safe because the counter is updated atomically and every other
+		// field is immutable after construction.
 		//
 		// For now we do not attempt to meet CABForum requirements (e.g. regarding
 		// randomness).
-		nextSerialNumber uint64
+		nextSerialNumber atomic.Uint64
 
 		// firstCrtExpiration is the time when the first expiration of a certificate
 		// in the trust chain occurs
@@ -101,7 +103,11 @@ func findFirstExpiration(cred *Cred) time.Time {
 
 // NewCA initializes a new CA with default settings.
 func NewCA(cred Cred, validity Validity) *CA {
-	return &CA{cred, validity, uint64(1), findFirstExpiration(&cred)}
+	return &CA{
+		Cred:               cred,
+		Validity:           validity,
+		firstCrtExpiration: findFirstExpiration(&cred),
+	}
 }
 
 func init() {
@@ -136,7 +142,7 @@ func CreateRootCA(
 	// The Crt has an empty TrustChain because it's at the root.
 	cred := validCredOrPanic(key, Crt{Certificate: c})
 	ca := NewCA(cred, validity)
-	ca.nextSerialNumber++ // Because we've already created the root cert.
+	ca.nextSerialNumber.Store(1) // The root certificate itself used serial number 1.
 	return ca, nil
 }
 
@@ -226,8 +232,10 @@ func (ca *CA) IssueEndEntityCrt(csr *x509.CertificateRequest) (Crt, error) {
 // no subject name, no subjectAltNames. The t can then be modified into
 // a (root) CA t or an end-entity t by the caller.
 func (ca *CA) createTemplate(pubkey *ecdsa.PublicKey) *x509.Certificate {
-	c := createTemplate(ca.nextSerialNumber, pubkey, ca.Validity)
-	ca.nextSerialNumber++
+	// Add returns the new value, making this an atomic fetch-and-increment:
+	// concurrent issuers are guaranteed to observe distinct serial numbers.
+	serial := ca.nextSerialNumber.Add(1)
+	c := createTemplate(serial, pubkey, ca.Validity)
 	// if our trust chain contains a certificate that expires
 	// sooner than the one we intend to issue, we clamp the
 	// NotAfter time of our newly issued certificate. That ensures
