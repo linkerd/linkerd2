@@ -6,12 +6,12 @@ import (
 	"time"
 )
 
-func newRoot(t *testing.T) CA {
+func newRoot(t *testing.T) *CA {
 	root, err := GenerateRootCAWithDefaults(t.Name())
 	if err != nil {
 		t.Fatalf("failed to create CA: %s", err)
 	}
-	return *root
+	return root
 }
 
 func TestCrtRoundtrip(t *testing.T) {
