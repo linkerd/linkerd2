@@ -95,6 +95,8 @@ func (svc *Service) updateIssuer(newIssuer tls.Issuer) {
 }
 
 func (svc *Service) getIssuerCertTTL() float64 {
+	svc.issuerMutex.RLock()
+	defer svc.issuerMutex.RUnlock()
 	if svc.issuerCertTTL.IsZero() {
 		log.Warn("Issuer certificate not ready: cannot get TTL")
 		return float64(0)
@@ -141,7 +143,9 @@ func (svc *Service) loadCredentials() (tls.Issuer, error) {
 		return nil, fmt.Errorf("failed to verify issuer certificate: it must be an intermediate-CA, but it is not")
 	}
 
+	svc.issuerMutex.Lock()
 	svc.issuerCertTTL = creds.Certificate.NotAfter
+	svc.issuerMutex.Unlock()
 
 	log.Debugf("Loaded issuer cert: %s", creds.EncodeCertificatePEM())
 	now := time.Now().Unix()

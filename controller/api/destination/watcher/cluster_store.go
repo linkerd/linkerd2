@@ -103,7 +103,13 @@ func NewClusterStoreWithDecoder(
 		sizeGauge := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 			Name: "cluster_store_size",
 			Help: "The number of linked clusters in the remote discovery cluster store",
-		}, func() float64 { return (float64)(len(cs.store)) })
+		},
+			func() float64 {
+				cs.RLock()
+				defer cs.RUnlock()
+				return (float64)(len(cs.store))
+			},
+		)
 		if err := prom.Register(sizeGauge); err != nil {
 			// If we can't register the metric, log the error but continue
 			cs.log.Warnf("Failed to register cluster_store_size metric: %v", err)
