@@ -151,6 +151,11 @@ func (pw *ProbeWorker) doProbe() error {
 	if err != nil {
 		return fmt.Errorf("could not parse timeout: %w", err)
 	}
+	if timeout <= 0 {
+		// http.Client treats a non-positive timeout as no timeout, so a
+		// hung gateway would block the probe loop forever.
+		return fmt.Errorf("probe timeout must be positive: %s", pw.probeSpec.Timeout)
+	}
 	client := http.Client{
 		Timeout: timeout,
 	}
