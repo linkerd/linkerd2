@@ -624,6 +624,10 @@ func (rcsw *RemoteClusterServiceWatcher) handleFederatedServiceLeave(ctx context
 		return RetryableError{[]error{fmt.Errorf("could not fetch service %s/%s: %w", ev.Namespace, localServiceName, err)}}
 	}
 
+	// The lister returns the cached object. If it was changed and the update
+	// failed, the retry would find the change in the cache and skip the update.
+	localService = localService.DeepCopy()
+
 	if rcsw.link.Spec.TargetClusterName == "" {
 		// Local discovery
 		delete(localService.Annotations, consts.LocalDiscoveryAnnotation)
@@ -756,6 +760,7 @@ func (rcsw *RemoteClusterServiceWatcher) handleRemoteExportedServiceUpdated(ctx 
 		}
 	}
 
+	localService = localService.DeepCopy()
 	localService.Labels = rcsw.getMirrorServiceLabels(ev.remoteUpdate)
 	localService.Annotations = rcsw.getMirrorServiceAnnotations(ev.remoteUpdate)
 	localService.Spec.Ports = remapRemoteServicePorts(ev.remoteUpdate.Spec.Ports)
@@ -794,7 +799,10 @@ func (rcsw *RemoteClusterServiceWatcher) handleFederatedServiceJoin(ctx context.
 		return RetryableError{[]error{err}}
 	}
 
-	previous := localService.DeepCopy()
+	// Update a copy, so that a failed update leaves the cached object unchanged
+	// and is not skipped when it is retried.
+	previous := localService
+	localService = previous.DeepCopy()
 
 	if ev.remoteUpdate.Spec.ClusterIP == corev1.ClusterIPNone {
 		rcsw.updateLinkFederatedStatus(
@@ -1749,6 +1757,7 @@ func (rcsw *RemoteClusterServiceWatcher) handleCreateOrUpdateEndpoints(
 	}
 
 	rcsw.log.Infof("Updating subsets for mirror endpoint %s/%s", exportedEndpoints.Namespace, exportedEndpoints.Name)
+	ep = ep.DeepCopy()
 	if rcsw.isEmptyEndpoints(exportedEndpoints) {
 		ep.Subsets = []corev1.EndpointSubset{}
 	} else {
