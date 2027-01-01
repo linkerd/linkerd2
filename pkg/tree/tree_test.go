@@ -74,3 +74,25 @@ func assert(t *testing.T, received, expected string) {
 		t.Fatalf("Expected %v, got %v", expected, received)
 	}
 }
+
+
+func TestTreeDiffListValues(t *testing.T) {
+	testCases := []struct {
+		name     string
+		x        Tree
+		y        Tree
+		expected string
+	}{
+		{name: "identical lists", x: Tree{"a": []interface{}{1, 2}}, y: Tree{"a": []interface{}{1, 2}}, expected: "map[]"},
+		{name: "changed list element", x: Tree{"a": []interface{}{1, 2}}, y: Tree{"a": []interface{}{1, 3}}, expected: "map[a:[1 3]]"},
+		{name: "added list element", x: Tree{"a": []interface{}{1, 2}}, y: Tree{"a": []interface{}{1, 2, 3}}, expected: "map[a:[1 2 3]]"},
+		{name: "removed list element", x: Tree{"a": []interface{}{1, 2, 3}}, y: Tree{"a": []interface{}{1, 2}}, expected: "map[a:[1 2]]"},
+		{name: "list replaced by scalar", x: Tree{"a": []interface{}{1, 2}}, y: Tree{"a": "scalar"}, expected: "map[a:scalar]"},
+		{name: "scalar replaced by list", x: Tree{"a": "scalar"}, y: Tree{"a": []interface{}{1, 2}}, expected: "map[a:[1 2]]"},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert(t, fmt.Sprintf("%v", Diff(tc.x, tc.y)), tc.expected)
+		})
+	}
+}
